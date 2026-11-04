@@ -175,6 +175,9 @@ struct MinerSettings: Codable, Equatable {
     /// The first-run setup assistant was finished or closed.
     var setupCompleted = false
 
+    /// The one-time "Share your results?" banner after a first benchmark was shown and dismissed.
+    var shareResultsPrompted = false
+
     /// At least one coin is fully set up (pool + somewhere to be paid), so mining or a benchmark can start.
     var canMineSomething: Bool { MiningOption.all.contains { readinessProblem($0) == nil } }
 

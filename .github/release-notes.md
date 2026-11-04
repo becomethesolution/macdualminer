@@ -1,6 +1,11 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
-## What's new in 0.5.0
+## What's new in 0.5.1
+
+- **Share your results.** After your first benchmark, Profit Check offers to share your numbers with other Mac owners. **Copy my results** puts your Mac model, chip, macOS version and each engine's hashrate, power and net per day on the clipboard, in the same format as the [results thread on cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=172), so you can paste it straight in. It never includes your Mac's name, your username or any wallet address. It's shown once; **Not now** hides it for good.
+- **Help › Share Your Hashrate on the Forum…** opens the results thread at any time; the GitHub form is still there too.
+
+## Also in 0.5.0
 
 - **Setup assistant.** The first time you open the app it walks you through three steps: your electricity price, where to get paid (any wallet such as Trust Wallet via unMineable, your own coin wallets, or a Kryptex account), and the benchmark. Settings › General › Setup assistant opens it again.
 - **Pool balance on the Dashboard.** A new panel shows the unpaid balance waiting for you at Kryptex, unMineable, SupportXMR and 2Miners, with progress towards each pool's payout threshold – proof your mining is landing somewhere. Updated every 10 minutes from the pools' public pages; nothing to sign in to.

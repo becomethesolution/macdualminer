@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 /// Every coin the bundled engines can mine, with its algorithm, the engine and part of the chip it uses,
 /// the hashrate this Mac gets on that algorithm, and what it would earn net of fees and electricity.
@@ -14,6 +15,7 @@ struct ProfitCheckView: View {
         // shared state on every update and blanked the whole window in 0.3.0.
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                if coordinator.showShareResults { ShareResultsBanner() }
                 summary(best: best, ranked: ranked)
                 Panel(title: "All coins this Mac can mine", systemImage: "list.bullet.rectangle") {
                     VStack(spacing: 0) {
@@ -255,5 +257,42 @@ private struct ProfitRow: View {
             Button("Benchmark \(r.option.engine.displayName) on \(r.option.coinTag)") { coordinator.benchmarkOnly(r.option) }
                 .disabled(coordinator.settings.readinessProblem(r.option) != nil || coordinator.isBenchmarking)
         }
+    }
+}
+
+/// One-time thank-you after the first benchmark: helps fill the cryptominingonmacs.com results tables.
+private struct ShareResultsBanner: View {
+    @Environment(MiningCoordinator.self) private var coordinator
+    @Environment(UIState.self) private var uiState
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: "chart.bar.doc.horizontal").font(.title2).foregroundStyle(Theme.accent)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Thanks for benchmarking! Share your results?").font(.headline)
+                Text("Other Mac owners want to know what each Mac really does. Copy your numbers (no wallet, username or Mac name – just the model and the results) and paste them into the forum's results thread.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 8) {
+                    Button {
+                        let pb = NSPasteboard.general
+                        pb.clearContents()
+                        pb.setString(coordinator.shareableResults(), forType: .string)
+                        uiState.resultsCopied = true
+                        Task { try? await Task.sleep(for: .seconds(2)); uiState.resultsCopied = false }
+                    } label: { Label(uiState.resultsCopied ? "Copied" : "Copy my results", systemImage: uiState.resultsCopied ? "checkmark" : "doc.on.doc") }
+                    Button("Open the results thread") {
+                        CommunityLinks.open(CommunityLinks.hashrateThread)
+                        coordinator.dismissShareResults()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button("Not now") { coordinator.dismissShareResults() }
+                        .buttonStyle(.borderless)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .background(Theme.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
     }
 }

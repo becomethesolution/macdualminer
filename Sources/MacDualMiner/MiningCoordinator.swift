@@ -37,6 +37,10 @@ final class MiningCoordinator {
     /// Engine being benchmarked right now (for the "Skip" button).
     private(set) var benchmarkStepEngine: EngineKind?
     @ObservationIgnored private var skipBenchmarkStep = false
+    /// Options measured in the latest benchmark run (for "Copy my results").
+    private(set) var lastBenchmarkedOptions: [MiningOption] = []
+    /// One-time banner on Profit Check after the first benchmark that produced results.
+    private(set) var showShareResults = false
 
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
@@ -544,6 +548,8 @@ final class MiningCoordinator {
     }
 
     private func startBenchmark(_ queue: [MiningOption]) {
+        lastBenchmarkedOptions = []
+        showShareResults = false          // shown again at the end if this run records results
         benchmarkTask = Task { [weak self] in
             guard let self else { return }
             for (index, option) in queue.enumerated() {
@@ -555,6 +561,9 @@ final class MiningCoordinator {
             self.benchmarkStepEngine = nil
             self.benchmarkProgress = nil
             self.benchmarkStatus = Task.isCancelled ? "Benchmark cancelled" : "Benchmark finished – profit check updated"
+            if !Task.isCancelled, !self.lastBenchmarkedOptions.isEmpty, !self.settings.shareResultsPrompted {
+                self.showShareResults = true
+            }
             self.benchmarkTask = nil
             self.lastSwitchCheck = nil   // re-plan right away with the new numbers
             self.evaluate()
@@ -562,6 +571,53 @@ final class MiningCoordinator {
     }
 
     func cancelBenchmark() { benchmarkTask?.cancel() }
+
+    /// Hides the "Share your results?" banner for good.
+    func dismissShareResults() {
+        showShareResults = false
+        store.settings.shareResultsPrompted = true
+    }
+
+    /// This Mac's latest benchmark in the forum results thread's template, ready to paste.
+    /// No Mac name, username or wallet – only the hardware model and the numbers.
+    func shareableResults() -> String {
+        let hw = hardware
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        var gpu = hw.gpuCores.map { " / \($0)-core GPU" } ?? ""
+        if gpu.isEmpty, !hw.gpuName.isEmpty { gpu = " / \(hw.gpuName)" }
+        let options = lastBenchmarkedOptions.isEmpty
+            ? ranked.filter { benchmarks.results[$0.option.engineAlgo] != nil }.map(\.option)
+            : lastBenchmarkedOptions
+        var lines = [
+            "Mac: \(hw.modelName.isEmpty ? hw.modelIdentifier : hw.modelName)\(hw.modelIdentifier.isEmpty || hw.modelName.isEmpty ? "" : " (\(hw.modelIdentifier))")",
+            "Chip: \(hw.chipName), \(hw.totalCores)-core CPU\(gpu)",
+            "RAM: \(hw.memoryGB) GB",
+            "macOS version: \(os.majorVersion).\(os.minorVersion)\(os.patchVersion > 0 ? ".\(os.patchVersion)" : "")",
+            "Miner + version: MacDualMiner \(version)",
+            "Electricity price: \(Format.usd(settings.electricityUSDPerKWh))/kWh",
+            "Results (MacDualMiner benchmark):",
+        ]
+        for option in options {
+            // The stored measurement, not the ranked row's estimate: that switches to the live reading once
+            // mining has run for a while, and its watts are then an allocation, not what was measured.
+            guard let row = ranked.first(where: { $0.option == option }),
+                  let b = benchmarks.results[option.engineAlgo] else { continue }
+            let cpuF = settings.cpuPowerFactor, gpuF = settings.gpuPowerFactor
+            let hashrate = b.cpuHashrate * cpuF + b.gpuHashrate * gpuF
+            var line = "- \(option.engine.displayName) · \(option.coinTag) (\(row.algorithm.rawValue), \(option.engine.deviceLabel)): \(Format.hashrate(hashrate))"
+            if let w = b.watts.map({ scaledWatts($0, kind: option.engine, cpu: cpuF, gpu: gpuF) }), w > 0 {
+                line += " · ~\(Int(w.rounded())) W above idle"
+            }
+            line += " · net \(Format.usd(row.netUSDPerDay))/day"
+            lines.append(line)
+        }
+        if let temp = system.chipTemperatureC {
+            lines.append("Chip temperature (now): \(settings.temperatureUnit.format(temp))")
+        }
+        lines.append("Notes:")
+        return lines.joined(separator: "\n")
+    }
 
     /// Ends the current benchmark step without recording it and moves on to the next engine.
     /// Any earlier result for that engine is kept.
@@ -616,6 +672,7 @@ final class MiningCoordinator {
         benchmarks.record(BenchmarkResult(cpuHashrate: avg(settle(cpu)) / cpuF, gpuHashrate: avg(settle(gpu)) / gpuF,
                                           watts: watts.isEmpty ? nil : avg(settle(watts)) / max(0.1, scaledWatts(1, kind: kind, cpu: cpuF, gpu: gpuF)),
                                           date: Date(), coinTag: option.coinTag, fromLiveMining: false), for: option.engineAlgo)
+        lastBenchmarkedOptions.append(option)
         e.stop()
         try? await Task.sleep(for: .seconds(5)) // let power settle before the next engine
     }

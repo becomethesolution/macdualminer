@@ -27,6 +27,8 @@ final class UIState {
     var showSetup = false
     var setupStep = 0
     var setupPayout: SetupPayout = .unmineable
+    /// "Copy my results" was pressed (changes the button label).
+    var resultsCopied = false
 }
 
 enum SetupPayout: String, CaseIterable, Identifiable {

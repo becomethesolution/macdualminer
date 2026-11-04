@@ -10,6 +10,8 @@ enum CommunityLinks {
     static let guide = tagged("https://cryptominingonmacs.com/viewtopic.php?t=170", content: "guide")
     static let community = tagged("https://cryptominingonmacs.com/", content: "community")
     static let issues = URL(string: "https://github.com/becomethesolution/macdualminer/issues")!
+    /// Pinned "Post your Mac mining hashrate" thread on cryptominingonmacs.com.
+    static let hashrateThread = tagged("https://cryptominingonmacs.com/viewtopic.php?t=172", content: "hashrate-thread")
 
     /// Adds utm_source/utm_medium/utm_content to a cryptominingonmacs.com URL.
     static func tagged(_ address: String, content: String) -> URL {
@@ -66,7 +68,8 @@ struct CommunityCommands: Commands {
                 Task { await UpdateCheckAlert.run(updates: updates, coordinator: coordinator) }
             }
             Button("Send Feedback…") { CommunityLinks.open(CommunityLinks.feedback()) }
-            Button("Share Your Hashrate…") { CommunityLinks.open(CommunityLinks.feedback(template: "hashrate_report.yml")) }
+            Button("Share Your Hashrate on the Forum…") { CommunityLinks.open(CommunityLinks.hashrateThread) }
+            Button("Share Your Hashrate on GitHub…") { CommunityLinks.open(CommunityLinks.feedback(template: "hashrate_report.yml")) }
             Button("View Reported Issues") { CommunityLinks.open(CommunityLinks.issues) }
         }
     }
