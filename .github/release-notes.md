@@ -2,7 +2,7 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
 
 ## What's new in 0.5.1
 
-- **Share your results.** After your first benchmark, Profit Check offers to share your numbers with other Mac owners. **Copy my results** puts your Mac model, chip, macOS version and each engine's hashrate, power and net per day on the clipboard, in the same format as the [results thread on cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=172), so you can paste it straight in. It never includes your Mac's name, your username or any wallet address. It's shown once; **Not now** hides it for good.
+- **Share your results.** After your first benchmark, Profit Check offers to share your numbers with other Mac owners. **Copy my results** puts your Mac model, chip, macOS version and each engine's hashrate, power and net per day on the clipboard, in the same format as the [results thread on cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=172), so you can paste it straight in. It never includes your Mac's name, your username or any wallet address. Once you open the thread or click **Not now**, it isn't shown again.
 - **Help › Share Your Hashrate on the Forum…** opens the results thread at any time; the GitHub form is still there too.
 
 ## Also in 0.5.0
