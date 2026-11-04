@@ -25,11 +25,11 @@ Real numbers from a 2026 MacBook Pro 16" with an M5 Max (18-core CPU, 40-core GP
 
 ![MacDualMiner dashboard on an M5 Max mining Monero on the CPU with measured power and net profit after electricity](docs/screenshots/macdualminer-dashboard-m5-max-mining-monero-cpu-gpu-paused.webp)
 
-**Power & Thermals.** Measured power, the learned idle baseline, and chip and battery temperature in °F or °C.
+**Power & Thermals and Pool balance.** Measured power, the learned idle baseline, and chip and battery temperature in °F or °C. Below it, the unpaid balance waiting for you at each pool and how close it is to that pool's payout threshold, read from the pools' public pages.
 
-![MacDualMiner Power & Thermals panel with chip and battery temperature on an M5 Max while mining](docs/screenshots/macdualminer-power-thermals-chip-battery-temperature.webp)
+![MacDualMiner Power & Thermals panel and Pool balance panel with unpaid 2Miners, Kryptex and unMineable balances and payout thresholds](docs/screenshots/macdualminer-power-thermals-pool-balance-unpaid-payout-threshold.webp)
 
-**Profit Check.** Every coin the bundled engines can mine, ranked by net USD per day, with its algorithm, engine, your hashrate (live, benchmarked on this Mac, or the cryptominingonmacs.com reference), coins mined per day, 24h trading volume and whether it's ready to mine.
+**Profit Check.** The best option right now with each chip's own net per day, then every coin the bundled engines can mine, ranked by net USD per day, with its algorithm, engine, your hashrate (live, benchmarked on this Mac, or the cryptominingonmacs.com reference), coins mined per day, 24h trading volume and whether it's ready to mine.
 
 ![MacDualMiner profit check ranking coins by algorithm, engine and net USD per day on an M5 Max](docs/screenshots/macdualminer-profit-check-coins-algorithms-net-usd-per-day-m5-max.webp)
 
