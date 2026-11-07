@@ -41,6 +41,8 @@ final class MiningCoordinator {
     private(set) var lastBenchmarkedOptions: [MiningOption] = []
     /// One-time banner on Profit Check after the first benchmark that produced results.
     private(set) var showShareResults = false
+    /// Engines whose last benchmark step was too hot to trust (macOS throttling); their earlier result was kept.
+    private(set) var throttledBenchmarkEngines: [String] = []
 
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
@@ -554,6 +556,7 @@ final class MiningCoordinator {
 
     private func startBenchmark(_ queue: [MiningOption]) {
         lastBenchmarkedOptions = []
+        throttledBenchmarkEngines = []
         showShareResults = false          // shown again at the end if this run records results
         benchmarkTask = Task { [weak self] in
             guard let self else { return }
@@ -565,7 +568,13 @@ final class MiningCoordinator {
             self.benchmarkOption = nil
             self.benchmarkStepEngine = nil
             self.benchmarkProgress = nil
-            self.benchmarkStatus = Task.isCancelled ? "Benchmark cancelled" : "Benchmark finished – profit check updated"
+            if Task.isCancelled {
+                self.benchmarkStatus = "Benchmark cancelled"
+            } else if !self.throttledBenchmarkEngines.isEmpty {
+                self.benchmarkStatus = "Benchmark finished. The Mac was too hot for \(self.throttledBenchmarkEngines.joined(separator: ", ")) – macOS was slowing the chip, so their earlier results were kept. Cool the Mac (fans, hard surface) and benchmark again."
+            } else {
+                self.benchmarkStatus = "Benchmark finished – profit check updated"
+            }
             if !Task.isCancelled, !self.lastBenchmarkedOptions.isEmpty, !self.settings.shareResultsPrompted {
                 self.showShareResults = true
             }
@@ -655,11 +664,14 @@ final class MiningCoordinator {
             return
         }
         var cpu: [Double] = [], gpu: [Double] = [], watts: [Double] = []
+        var hotSamples = 0, wattsUnreliable = false
         let sampleStart = Date()
         while !Task.isCancelled, !skipBenchmarkStep, Date().timeIntervalSince(sampleStart) < 75 {
             try? await Task.sleep(for: .seconds(5))
             if skipBenchmarkStep { break }
             cpu.append(e.hashrate(for: .cpu)); gpu.append(e.hashrate(for: .gpu))
+            if system.isThermallyLimited { hotSamples += 1 }
+            if system.onBattery || system.batteryCoveringWatts != nil { wattsUnreliable = true }
             if let now = system.systemWatts, let idle = system.idleBaselineWatts { watts.append(max(0, now - idle)) }
             benchmarkStatus = "\(label): measuring \(Format.hashrate(e.totalHashrate))"
         }
@@ -670,12 +682,25 @@ final class MiningCoordinator {
             try? await Task.sleep(for: .seconds(3))
             return
         }
+        // A step that ran mostly while macOS was throttling for heat measures the heat, not the Mac: keep the
+        // earlier result and say so. (A hot M5 Max mining Ravencoin measured 12.8 MH/s against ~40 when cool.)
+        if hotSamples * 4 > max(1, cpu.count) {
+            throttledBenchmarkEngines.append("\(kind.displayName) on \(option.coinTag)")
+            benchmarkStatus = "\(label): Mac too hot (thermal pressure \(system.thermalLabel.lowercased())) – earlier result kept"
+            e.stop()
+            try? await Task.sleep(for: .seconds(5))
+            return
+        }
         let avg: ([Double]) -> Double = { $0.isEmpty ? 0 : $0.reduce(0, +) / Double($0.count) }
-        // Drop the first third: hashrate is still settling right after warm-up.
+        // Drop the first third: hashrate is still settling right after warm-up. Power drops the first half:
+        // the battery controller's system-load reading trails the real draw by up to ~30 s.
         let settle: ([Double]) -> [Double] = { Array($0.dropFirst($0.count / 3)) }
+        let settleWatts: ([Double]) -> [Double] = { Array($0.dropFirst($0.count / 2)) }
         let cpuF = settings.cpuPowerFactor, gpuF = settings.gpuPowerFactor
+        let measuredWatts: Double? = watts.isEmpty || wattsUnreliable ? benchmarks.results[option.engineAlgo]?.watts
+            : avg(settleWatts(watts)) / max(0.1, scaledWatts(1, kind: kind, cpu: cpuF, gpu: gpuF))
         benchmarks.record(BenchmarkResult(cpuHashrate: avg(settle(cpu)) / cpuF, gpuHashrate: avg(settle(gpu)) / gpuF,
-                                          watts: watts.isEmpty ? nil : avg(settle(watts)) / max(0.1, scaledWatts(1, kind: kind, cpu: cpuF, gpu: gpuF)),
+                                          watts: measuredWatts,
                                           date: Date(), coinTag: option.coinTag, fromLiveMining: false), for: option.engineAlgo)
         lastBenchmarkedOptions.append(option)
         e.stop()

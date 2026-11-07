@@ -157,8 +157,10 @@ final class SystemMonitor {
                 notMiningSince = nil
             } else {
                 if notMiningSince == nil { notMiningSince = Date() }
-                // Skip the first 20s after mining stops so the baseline isn't polluted by spin-down.
-                if let since = notMiningSince, Date().timeIntervalSince(since) > 20 {
+                // Skip the first 60 s after mining stops so the baseline isn't polluted by spin-down (the battery
+                // controller's system-load reading trails the real draw by up to ~30 s), and don't learn while
+                // the battery is supplying part of the power.
+                if let since = notMiningSince, Date().timeIntervalSince(since) > 60, batteryCoveringWatts == nil {
                     idleBaselineWatts = idleBaselineWatts.map { $0 * 0.95 + raw * 0.05 } ?? raw
                 }
             }
