@@ -41,6 +41,17 @@ final class SystemMonitor {
     /// Battery temperature in °C (laptops).
     private(set) var batteryTemperatureC: Double?
     private(set) var chipSensorCount = 0
+    /// The power adapter and what it's actually delivering (nil on battery or on desktops).
+    private(set) var charger: ChargerReading?
+    /// Watts the battery is supplying on top of the charger, when the Mac uses more than the charger gives.
+    private(set) var batteryCoveringWatts: Double?
+    /// Each fan's speed in RPM (empty on fanless Macs or if unreadable).
+    private(set) var fanRPMs: [Double] = []
+    private(set) var gpuUsage: GPUUsage?
+    private(set) var gpuPower: GPUPowerReader.Reading?
+    /// How much memory macOS lets the GPU lock, and whether someone raised it with iogpu.wired_limit_mb.
+    private(set) var gpuMemoryLimitBytes: Double?
+    private(set) var gpuMemoryLimitIsCustom = false
 
     @ObservationIgnored private let smc = SMCReader()
     @ObservationIgnored private let temperatures = TemperatureSensors()
@@ -48,6 +59,7 @@ final class SystemMonitor {
     @ObservationIgnored private var notMiningSince: Date? = Date()
     @ObservationIgnored private var thermalToken: Int32 = -1
     @ObservationIgnored private var battery: io_service_t = 0
+    @ObservationIgnored private let gpuReader = GPUPowerReader()
 
     var powerSensorAvailable: Bool { systemWatts != nil }
 
@@ -82,13 +94,16 @@ final class SystemMonitor {
 
     /// What the Mac itself is using, in watts, from the battery controller's telemetry (laptops):
     /// SystemLoad excludes power going into the battery, so charging doesn't count as mining power.
-    private func readSystemLoad() -> Double? {
+    private func readTelemetry() -> (load: Double?, powerIn: Double?) {
         guard battery != 0,
               let prop = IORegistryEntryCreateCFProperty(battery, "PowerTelemetryData" as CFString, kCFAllocatorDefault, 0)?
-                .takeRetainedValue() as? [String: Any],
-              let load = (prop["SystemLoad"] as? NSNumber)?.doubleValue else { return nil }
-        let watts = load / 1000          // reported in mW
-        return watts > 0 && watts < 1000 ? watts : nil
+                .takeRetainedValue() as? [String: Any] else { return (nil, nil) }
+        func watts(_ key: String) -> Double? {      // reported in mW
+            guard let mw = (prop[key] as? NSNumber)?.doubleValue else { return nil }
+            let w = mw / 1000
+            return w > 0 && w < 1000 ? w : nil
+        }
+        return (watts("SystemLoad"), watts("SystemPowerIn"))
     }
 
     func start(isMining: @escaping @MainActor () -> Bool) {
@@ -111,8 +126,26 @@ final class SystemMonitor {
             chipSensorCount = reading.chipSensorCount
         }
 
+        charger = onBattery ? nil : ChargerReading.read()
+        fanRPMs = (0..<4).compactMap { i in smc?.readFloat("F\(i)Ac").flatMap { $0 >= 0 && $0 < 20_000 ? $0 : nil } }
+        gpuUsage = GPUUsage.read()
+        if let reading = gpuReader?.read() { gpuPower = reading }
+        if let mb = GPUMemoryLimit.customLimitMB() {
+            gpuMemoryLimitBytes = Double(mb) * 1_048_576
+            gpuMemoryLimitIsCustom = true
+        } else {
+            gpuMemoryLimitBytes = GPUMemoryLimit.defaultBytes
+            gpuMemoryLimitIsCustom = false
+        }
+
+        let telemetry = readTelemetry()
+        if !onBattery, let load = telemetry.load, let powerIn = telemetry.powerIn, load > powerIn + 2 {
+            batteryCoveringWatts = load - powerIn
+        } else {
+            batteryCoveringWatts = nil
+        }
         let pstr = smc?.readFloat("PSTR").flatMap { $0 > 0 && $0 < 1000 ? Double($0) : nil }
-        if let raw = readSystemLoad() ?? pstr {
+        if let raw = telemetry.load ?? pstr {
             systemWatts = systemWatts.map { $0 * 0.7 + raw * 0.3 } ?? raw
 
             if mining {

@@ -485,17 +485,48 @@ private struct PowerThermalPanel: View {
                 .foregroundStyle(sys.thermalLevel >= .heavy ? Theme.accent : Color.primary)
                 .help("macOS's own thermal pressure level – the same one `sudo powermetrics --samplers thermal` shows. At Heavy, macOS cuts the chip's clock speed and hashrates drop sharply.")
             if sys.thermalLevel >= .heavy && coordinator.isMining {
-                Button {
-                    CommunityLinks.open(CommunityLinks.gpuFullSpeedGuide)
-                } label: {
-                    Label("macOS is slowing the chip down for heat, so hashrate is lower than normal. How to cool it…", systemImage: "thermometer.high")
-                        .font(.caption)
-                        .multilineTextAlignment(.leading)
-                }
-                .buttonStyle(.link)
-                .foregroundStyle(Theme.accent)
+                LinkNotice(text: "macOS is slowing the chip down for heat, so hashrate is lower than normal. How to cool it…",
+                           systemImage: "thermometer.high", url: CommunityLinks.gpuFullSpeedGuide)
             }
-            StatRow(label: "Power source", value: sys.onBattery ? "Battery" : "AC power")
+            if sys.onBattery {
+                StatRow(label: "Power source", value: "Battery")
+            } else if let charger = sys.charger {
+                StatRow(label: "Charger", value: charger.isUnderDelivering && charger.ratedWatts != nil
+                        ? "\(charger.watts) W of \(charger.ratedWatts!) W" : "\(charger.watts) W")
+                    .foregroundStyle(charger.isUnderDelivering ? Theme.accent : Color.primary)
+                    .help("What the power adapter is actually delivering\(charger.name.map { " (\($0))" } ?? ""). A USB-C hub or an ordinary USB-C cable can hold a 140 W charger to 79–100 W.")
+                if charger.isUnderDelivering, let rated = charger.ratedWatts {
+                    LinkNotice(text: "Your \(rated) W charger is only giving \(charger.watts) W. Check the cable or hub…",
+                               systemImage: "powerplug", url: CommunityLinks.chargerGuide)
+                }
+            } else {
+                StatRow(label: "Power source", value: "AC power")
+            }
+            if let covering = sys.batteryCoveringWatts {
+                StatRow(label: "Battery covering", value: "≈ \(Format.watts(covering))")
+                    .foregroundStyle(Theme.accent)
+                    .help("The Mac is using more than the charger supplies, so the battery makes up the difference and slowly drains.")
+            }
+            if !sys.fanRPMs.isEmpty {
+                StatRow(label: sys.fanRPMs.count == 1 ? "Fan" : "Fans",
+                        value: sys.fanRPMs.map { "\(Int($0.rounded()).formatted())" }.joined(separator: " · ") + " rpm")
+                    .help("Fan speed. On a MacBook mining for long periods, faster fans keep macOS from slowing the chip for heat.")
+            }
+            if let usage = sys.gpuUsage, let busy = usage.busyPercent {
+                let mhz = sys.gpuPower?.averageMHz.map { " · \(Int($0.rounded()).formatted()) MHz" } ?? ""
+                StatRow(label: "GPU busy", value: "\(Int(busy.rounded()))%\(mhz)")
+                    .help("How busy the GPU is and its average clock speed. A low clock while mining means macOS is holding it back.")
+            }
+            if let watts = sys.gpuPower?.watts {
+                StatRow(label: "GPU power", value: Format.watts(watts))
+                    .help("The GPU's own power draw, measured the same way as `sudo powermetrics --samplers gpu_power`.")
+            }
+            if let inUse = sys.gpuUsage?.memoryInUseBytes {
+                let gib = 1_073_741_824.0
+                let limit = sys.gpuMemoryLimitBytes.map { String(format: " of %.0f GB%@", $0 / gib, sys.gpuMemoryLimitIsCustom ? " (raised)" : "") } ?? ""
+                StatRow(label: "GPU memory", value: String(format: "%.1f GB", inUse / gib) + limit)
+                    .help("GPU memory in use, and how much macOS lets the GPU lock (about 75% of RAM by default, or what iogpu.wired_limit_mb is set to).")
+            }
             StatRow(label: "Idle for", value: Duration.seconds(sys.idleSeconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
             if let problem = coordinator.profit.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(Theme.accent)
@@ -527,8 +558,7 @@ private struct PoolBalancePanel: View {
                         Text(Format.coins(b.amount, ticker: b.coinTag)).monospacedDigit().textSelection(.enabled)
                     }
                     if let threshold = b.threshold, threshold > 0 {
-                        ProgressView(value: min(1, b.amount / threshold))
-                            .tint(Theme.profit)
+                        ProgressBar(fraction: b.amount / threshold)
                         HStack {
                             Text("Pays out at \(Format.coins(threshold, ticker: b.coinTag))")
                             Spacer()
@@ -675,5 +705,25 @@ struct SwitchingBanner: View {
         case .recommend: return "Recommending"
         case .manual: return "Manual coins"
         }
+    }
+}
+
+
+/// A short warning that opens a guide on cryptominingonmacs.com when clicked.
+private struct LinkNotice: View {
+    let text: String
+    let systemImage: String
+    let url: URL
+
+    var body: some View {
+        Button {
+            CommunityLinks.open(url)
+        } label: {
+            Label(text, systemImage: systemImage)
+                .font(.caption)
+                .multilineTextAlignment(.leading)
+        }
+        .buttonStyle(.link)
+        .foregroundStyle(Theme.accent)
     }
 }

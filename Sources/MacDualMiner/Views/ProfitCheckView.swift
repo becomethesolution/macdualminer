@@ -109,7 +109,7 @@ struct ProfitCheckView: View {
                     }
                 }
                 if let progress = coordinator.benchmarkProgress {
-                    ProgressView(value: progress).frame(width: 200)
+                    ProgressBar(fraction: progress, tint: Theme.accent).frame(width: 200)
                 }
                 Toggle("Show coins that aren't ready", isOn: Binding(get: { uiState.showIneligibleCoins }, set: { if uiState.showIneligibleCoins != $0 { uiState.showIneligibleCoins = $0 } })).toggleStyle(.checkbox).font(.caption)
             }

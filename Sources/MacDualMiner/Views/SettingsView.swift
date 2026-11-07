@@ -574,11 +574,10 @@ struct PowerLevelControl: View {
     var body: some View {
         @Bindable var store = coordinator.store
         let level = device == .cpu ? $store.settings.cpuPowerLevel : $store.settings.gpuPowerLevel
-        let value = Binding<Double>(get: { Double(level.wrappedValue) }, set: { level.wrappedValue = Int($0.rounded()) })
         VStack(alignment: .leading, spacing: 2) {
             HStack {
                 Text("\(device.label) power")
-                Slider(value: value, in: 1...10, step: 1)
+                LevelSlider(value: level, label: "\(device.label) power")
                 Text("\(level.wrappedValue)/10").monospacedDigit().frame(width: 40, alignment: .trailing)
             }
             if !compact {

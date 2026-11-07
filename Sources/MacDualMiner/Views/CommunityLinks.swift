@@ -12,6 +12,7 @@ enum CommunityLinks {
     static let issues = URL(string: "https://github.com/becomethesolution/macdualminer/issues")!
     /// Pinned "Post your Mac mining hashrate" thread on cryptominingonmacs.com.
     static let hashrateThread = tagged("https://cryptominingonmacs.com/viewtopic.php?t=172", content: "hashrate-thread")
+    static let chargerGuide = tagged("https://cryptominingonmacs.com/viewtopic.php?t=173", content: "charger-check")
     static let gpuFullSpeedGuide = tagged("https://cryptominingonmacs.com/viewtopic.php?t=174", content: "thermal-throttling")
 
     /// Adds utm_source/utm_medium/utm_content to a cryptominingonmacs.com URL.

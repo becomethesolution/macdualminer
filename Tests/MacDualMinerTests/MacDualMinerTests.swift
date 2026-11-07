@@ -409,3 +409,17 @@ final class MeasuredPowerTests: XCTestCase {
         XCTAssertEqual(BenchmarkStore(url: url).results[pair]?.watts, 86) // and are saved
     }
 }
+
+final class ChargerReadingTests: XCTestCase {
+    func testRatedWattsFromAdapterName() {
+        XCTAssertEqual(ChargerReading.ratedWatts(in: "140W USB-C Power Adapter"), 140)
+        XCTAssertEqual(ChargerReading.ratedWatts(in: "96W USB-C Power Adapter"), 96)
+        XCTAssertNil(ChargerReading.ratedWatts(in: "USB-C Hub"))
+    }
+
+    func testUnderDelivering() {
+        XCTAssertTrue(ChargerReading(watts: 94, name: "140W USB-C Power Adapter", ratedWatts: 140).isUnderDelivering)
+        XCTAssertFalse(ChargerReading(watts: 140, name: "140W USB-C Power Adapter", ratedWatts: 140).isUnderDelivering)
+        XCTAssertFalse(ChargerReading(watts: 79, name: nil, ratedWatts: nil).isUnderDelivering)
+    }
+}

@@ -100,3 +100,76 @@ struct KPITile: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+
+/// A 1–10 slider with a dark, clearly visible track and tick marks. macOS's own stepped slider draws a very
+/// pale track with no fill in Light mode, so the setting was hard to read at a glance.
+struct LevelSlider: View {
+    @Binding var value: Int
+    var range: ClosedRange<Int> = 1...10
+    var label: String
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let mid = geo.size.height / 2
+            let knob: CGFloat = 16
+            let usable = max(1, width - knob)
+            let span = CGFloat(max(1, range.upperBound - range.lowerBound))
+            let x = knob / 2 + CGFloat(value - range.lowerBound) / span * usable
+            ZStack {
+                Capsule().fill(Color.primary.opacity(0.28))
+                    .frame(width: usable, height: 5)
+                    .position(x: width / 2, y: mid)
+                Capsule().fill(Theme.accent)
+                    .frame(width: max(0, x - knob / 2), height: 5)
+                    .position(x: knob / 2 + max(0, x - knob / 2) / 2, y: mid)
+                ForEach(Array(range), id: \.self) { i in
+                    Capsule().fill(Color.primary.opacity(i <= value ? 0.55 : 0.35))
+                        .frame(width: 1.5, height: 5)
+                        .position(x: knob / 2 + CGFloat(i - range.lowerBound) / span * usable, y: mid + 9)
+                }
+                Circle().fill(Color.white)
+                    .overlay(Circle().stroke(Color.primary.opacity(0.4), lineWidth: 1))
+                    .shadow(color: .black.opacity(0.25), radius: 1.5, y: 0.5)
+                    .frame(width: knob, height: knob)
+                    .position(x: x, y: mid)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let fraction = min(1, max(0, (drag.location.x - knob / 2) / usable))
+                let newValue = range.lowerBound + Int((fraction * span).rounded())
+                if newValue != value { value = newValue }
+            })
+        }
+        .frame(height: 24)
+        .accessibilityElement()
+        .accessibilityLabel(label)
+        .accessibilityValue("\(value) of \(range.upperBound)")
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: value = min(range.upperBound, value + 1)
+            case .decrement: value = max(range.lowerBound, value - 1)
+            @unknown default: break
+            }
+        }
+    }
+}
+
+/// Progress bar with a dark track, used for pool payout progress.
+struct ProgressBar: View {
+    var fraction: Double
+    var tint: Color = Theme.profit
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color.primary.opacity(0.2))
+                Capsule().fill(tint).frame(width: geo.size.width * min(1, max(0, fraction)))
+            }
+        }
+        .frame(height: 6)
+        .accessibilityElement()
+        .accessibilityValue("\(Int((min(1, max(0, fraction)) * 100).rounded())) percent")
+    }
+}
