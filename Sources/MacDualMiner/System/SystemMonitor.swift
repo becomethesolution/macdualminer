@@ -60,6 +60,7 @@ final class SystemMonitor {
     @ObservationIgnored private var thermalToken: Int32 = -1
     @ObservationIgnored private var battery: io_service_t = 0
     @ObservationIgnored private let gpuReader = GPUPowerReader()
+    @ObservationIgnored private var lowDeficitSamples = 0
 
     var powerSensorAvailable: Bool { systemWatts != nil }
 
@@ -139,10 +140,14 @@ final class SystemMonitor {
         }
 
         let telemetry = readTelemetry()
+        // Smoothed, and only cleared after a few low readings in a row, so the row doesn't flicker.
         if !onBattery, let load = telemetry.load, let powerIn = telemetry.powerIn, load > powerIn + 2 {
-            batteryCoveringWatts = load - powerIn
-        } else {
-            batteryCoveringWatts = nil
+            let deficit = load - powerIn
+            batteryCoveringWatts = batteryCoveringWatts.map { $0 * 0.7 + deficit * 0.3 } ?? deficit
+            lowDeficitSamples = 0
+        } else if batteryCoveringWatts != nil {
+            lowDeficitSamples += 1
+            if lowDeficitSamples >= 3 || onBattery { batteryCoveringWatts = nil; lowDeficitSamples = 0 }
         }
         let pstr = smc?.readFloat("PSTR").flatMap { $0 > 0 && $0 < 1000 ? Double($0) : nil }
         if let raw = telemetry.load ?? pstr {

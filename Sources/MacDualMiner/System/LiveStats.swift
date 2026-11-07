@@ -3,8 +3,8 @@ import IOKit
 import IOKit.ps
 import Metal
 
-/// The power adapter as macOS sees it: what it is (e.g. "140W USB-C Power Adapter") and what it is actually
-/// delivering. Through a USB-C hub or on a 100 W cable, a 140 W charger can come up as 79 or 94 W.
+/// The power adapter as macOS sees it: what it is (e.g. "140W USB-C Power Adapter") and the wattage it
+/// negotiated with the Mac. Through a USB-C hub or on a 100 W cable, a 140 W charger can come up as 79 or 94 W.
 struct ChargerReading: Equatable {
     var watts: Int
     var name: String?
@@ -169,11 +169,11 @@ final class GPUPowerReader {
         for channel in list {
             let g = group(channel)?.takeUnretainedValue() as String? ?? ""
             let n = name(channel)?.takeUnretainedValue() as String? ?? ""
-            if g == "Energy Model", n == "GPU Energy" || (gpuEnergyJoules == nil && n == "GPU") {
+            if g == "Energy Model", n == "GPU Energy" {
                 let u = unit(channel)?.takeUnretainedValue() as String? ?? ""
                 let scale: Double = u.hasPrefix("nJ") ? 1e-9 : u.hasPrefix("uJ") || u.hasPrefix("µJ") ? 1e-6 : 1e-3
-                gpuEnergyJoules = Double(integer(channel, 0)) * scale
-            } else if g == "GPU Stats", (subgroup(channel)?.takeUnretainedValue() as String?) == "GPU Performance States" {
+                gpuEnergyJoules = (gpuEnergyJoules ?? 0) + Double(integer(channel, 0)) * scale   // Ultra chips report one per die
+            } else if g == "GPU Stats", n == "GPUPH", (subgroup(channel)?.takeUnretainedValue() as String?) == "GPU Performance States" {
                 let count = Int(stateCount(channel))
                 guard count > 0 else { continue }
                 var total = 0.0, active = 0.0, weightedMHz = 0.0
@@ -213,11 +213,11 @@ final class GPUPowerReader {
                 var offset = 0
                 while offset + 8 <= raw.count {
                     let hz = raw.loadUnaligned(fromByteOffset: offset, as: UInt32.self)
-                    if hz > 0 { freqs.append(Double(hz) / 1_000_000) }
+                    freqs.append(Double(hz) / 1_000_000)
                     offset += 8
                 }
             }
-            return freqs
+            return Array(freqs.dropFirst())      // entry 0 is the OFF state
         }
         return []
     }

@@ -491,10 +491,11 @@ private struct PowerThermalPanel: View {
             if sys.onBattery {
                 StatRow(label: "Power source", value: "Battery")
             } else if let charger = sys.charger {
+                let adapterNote = charger.name.map { " (\($0))" } ?? ""
                 StatRow(label: "Charger", value: charger.isUnderDelivering && charger.ratedWatts != nil
                         ? "\(charger.watts) W of \(charger.ratedWatts!) W" : "\(charger.watts) W")
                     .foregroundStyle(charger.isUnderDelivering ? Theme.accent : Color.primary)
-                    .help("What the power adapter is actually delivering\(charger.name.map { " (\($0))" } ?? ""). A USB-C hub or an ordinary USB-C cable can hold a 140 W charger to 79–100 W.")
+                    .help("The wattage the power adapter negotiated with the Mac\(adapterNote). A USB-C hub or an ordinary USB-C cable can hold a 140 W charger to 79–100 W.")
                 if charger.isUnderDelivering, let rated = charger.ratedWatts {
                     LinkNotice(text: "Your \(rated) W charger is only giving \(charger.watts) W. Check the cable or hub…",
                                systemImage: "powerplug", url: CommunityLinks.chargerGuide)
@@ -509,7 +510,8 @@ private struct PowerThermalPanel: View {
             }
             if !sys.fanRPMs.isEmpty {
                 StatRow(label: sys.fanRPMs.count == 1 ? "Fan" : "Fans",
-                        value: sys.fanRPMs.map { "\(Int($0.rounded()).formatted())" }.joined(separator: " · ") + " rpm")
+                        value: sys.fanRPMs.allSatisfy { $0 < 1 } ? "Off"
+                            : sys.fanRPMs.map { "\(Int($0.rounded()).formatted())" }.joined(separator: " · ") + " rpm")
                     .help("Fan speed. On a MacBook mining for long periods, faster fans keep macOS from slowing the chip for heat.")
             }
             if let usage = sys.gpuUsage, let busy = usage.busyPercent {
