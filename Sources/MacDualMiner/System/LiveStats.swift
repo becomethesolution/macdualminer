@@ -176,19 +176,26 @@ final class GPUPowerReader {
             } else if g == "GPU Stats", n == "GPUPH", (subgroup(channel)?.takeUnretainedValue() as String?) == "GPU Performance States" {
                 let count = Int(stateCount(channel))
                 guard count > 0 else { continue }
-                var total = 0.0, active = 0.0, weightedMHz = 0.0
-                var pIndex = 0
+                // States are OFF, then P1…Pn. The clock table can be shorter than the state list (an M5 Max
+                // reports P1–P15 against 13 clocks), so each P-state is matched to its own table entry and
+                // states without one only count towards busy time.
+                var total = 0.0, active = 0.0, weightedMHz = 0.0, timedWithClock = 0.0
+                var position = 0
                 for i in 0..<count {
                     let r = Double(residency(channel, Int32(i)))
                     total += r
                     let state = stateName(channel, Int32(i))?.takeUnretainedValue() as String? ?? ""
                     guard state != "OFF", state != "IDLE", state != "DOWN" else { continue }
                     active += r
-                    if pIndex < frequenciesMHz.count { weightedMHz += r * frequenciesMHz[pIndex] }
-                    pIndex += 1
+                    let tableIndex = state.hasPrefix("P") ? (Int(state.dropFirst()) ?? (position + 1)) - 1 : position
+                    if tableIndex >= 0, tableIndex < frequenciesMHz.count {
+                        weightedMHz += r * frequenciesMHz[tableIndex]
+                        timedWithClock += r
+                    }
+                    position += 1
                 }
                 if total > 0 { reading.activeFraction = active / total }
-                if active > 0, !frequenciesMHz.isEmpty, pIndex == frequenciesMHz.count { reading.averageMHz = weightedMHz / active }
+                if timedWithClock > 0 { reading.averageMHz = weightedMHz / timedWithClock }
             }
         }
         if let joules = gpuEnergyJoules { reading.watts = joules / seconds }
