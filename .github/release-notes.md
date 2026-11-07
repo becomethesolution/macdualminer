@@ -1,6 +1,14 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
-## What's new in 0.5.1
+## What's new in 0.5.2
+
+Fixes from testing GPU mining on a hot MacBook Pro ([full write-up](https://cryptominingonmacs.com/viewtopic.php?t=174)):
+
+- **Real thermal pressure.** Power & Thermals now shows macOS's own thermal pressure level (Normal, Moderate, Heavy), the same one `sudo powermetrics --samplers thermal` reports. Before, the app could say "Fair" while macOS was at Heavy and holding the GPU at a quarter of its clock. When it reaches Heavy while mining, the Dashboard says the chip is being slowed for heat and links to how to cool it. **Settings › Rules › Pause under heavy thermal pressure** uses the new reading.
+- **Mac power without battery charging.** On MacBooks, "Mac power now" now comes from the battery controller's system load, so power going into the battery while it charges no longer counts as mining power. Desktops still use the SMC reading.
+- **Throttled hashrates aren't learned as your benchmark.** The app learns real hashrates from long mining runs. It no longer does that while macOS is throttling for heat or while on battery. Live-learned figures saved by older versions are cleared once, since they may include throttled readings. Your dedicated benchmarks are kept. Run **Benchmark this Mac** again to refresh any coin that now shows the reference figure.
+
+## Also in 0.5.1
 
 - **Share your results.** After your first benchmark, Profit Check offers to share your numbers with other Mac owners. **Copy my results** puts your Mac model, chip, macOS version and each engine's hashrate, power and net per day on the clipboard, in the same format as the [results thread on cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=172), so you can paste it straight in. It never includes your Mac's name, your username or any wallet address. Once you open the thread or click **Not now**, it isn't shown again.
 - **Help › Share Your Hashrate on the Forum…** opens the results thread at any time; the GitHub form is still there too.

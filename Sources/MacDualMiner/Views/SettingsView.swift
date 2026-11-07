@@ -464,7 +464,7 @@ private struct RulesSettings: View {
         Form {
             Section("When to mine") {
                 Toggle("Pause on battery power", isOn: $store.settings.pauseOnBattery)
-                Toggle("Pause under serious thermal pressure", isOn: $store.settings.pauseOnThermalPressure)
+                Toggle("Pause under heavy thermal pressure", isOn: $store.settings.pauseOnThermalPressure)
                 Toggle("Only mine while I'm away", isOn: $store.settings.idleOnly)
                 if store.settings.idleOnly {
                     Stepper("Start after \(store.settings.idleMinutes) min without keyboard/mouse",

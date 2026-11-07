@@ -432,7 +432,7 @@ final class MiningCoordinator {
             }
             guard wants(device), benchmarkOption == nil else { continue }
             if s.pauseOnBattery && system.onBattery { reasons[device] = "Paused – running on battery" }
-            else if s.pauseOnThermalPressure && (system.thermalState == .serious || system.thermalState == .critical) {
+            else if s.pauseOnThermalPressure && system.thermalLevel >= .heavy {
                 reasons[device] = "Paused – thermal pressure \(system.thermalLabel.lowercased())"
             } else if s.idleOnly && system.idleSeconds < Double(max(1, s.idleMinutes) * 60) {
                 reasons[device] = "Waiting – mines after \(s.idleMinutes) min idle"
@@ -457,6 +457,7 @@ final class MiningCoordinator {
     /// looks profitable while stopped and loses money once running, and auto mode keeps restarting it.
     private func learnLivePower() {
         guard benchmarkOption == nil, settings.powerSource != .manual, system.idleBaselineWatts != nil,
+              !system.isThermallyLimited, !system.onBattery,
               engines.filter(\.isMining).count == 1 else { return }
         let watts = allocatedWatts
         let cpuF = settings.cpuPowerFactor, gpuF = settings.gpuPowerFactor
@@ -480,8 +481,12 @@ final class MiningCoordinator {
     /// Only learns from an engine that is mining ALONE: with CPU and GPU mining together they share power and
     /// memory bandwidth (on an M5 Max XMRig drops from ~8.9 to ~3–4 kH/s), and those slowed numbers must not
     /// replace the solo benchmark the profit check relies on.
+    /// Also skipped while macOS is throttling for heat (thermal pressure Moderate or worse) or on battery:
+    /// a hot M5 Max mining Ravencoin fell from ~35–46 to ~12 MH/s, and learning that would make the
+    /// Profit Check rank the coin as if this Mac were that slow.
     private func recordLiveBenchmarks() {
-        guard benchmarkOption == nil, engines.filter(\.isMining).count == 1 else { return }
+        guard benchmarkOption == nil, !system.isThermallyLimited, !system.onBattery,
+              engines.filter(\.isMining).count == 1 else { return }
         let watts = allocatedWatts
         for e in engines {
             guard e.isMining, e.totalHashrate > 0, let job = e.job, let started = e.process.startedAt,

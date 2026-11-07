@@ -41,7 +41,9 @@ final class BenchmarkStore {
         var results: [String: BenchmarkResult]
     }
 
-    /// Version 3 files are taken as they are. Version 2 (0.3.4–0.3.5) kawpow-metal results could include the
+    /// Version 4 files are taken as they are. Version 3 (0.4.0–0.5.1) could hold live readings learned while
+    /// macOS was throttling the chip for heat, blended into the benchmark, so live-learned entries are dropped
+    /// (dedicated benchmarks are kept) and the coin falls back to the reference figure until benchmarked again. Version 2 (0.3.4–0.3.5) kawpow-metal results could include the
     /// bogus first-batch reading of each job, so those are dropped. Older files (a bare dictionary, 0.2.0–0.3.3)
     /// may hold live readings taken while CPU and GPU mined together, so only their dedicated benchmarks are kept
     /// (minus kawpow-metal for the same reason).
@@ -51,7 +53,9 @@ final class BenchmarkStore {
         var out: [EngineAlgo: BenchmarkResult] = [:]
         if let file = try? decoder.decode(StoredFile.self, from: data), file.version >= 2 {
             for (key, value) in file.results {
-                if let pair = EngineAlgo(key: key), file.version >= 3 || pair.engine != .kawpow { out[pair] = value }
+                guard let pair = EngineAlgo(key: key), file.version >= 3 || pair.engine != .kawpow else { continue }
+                if file.version < 4 && value.fromLiveMining { continue }
+                out[pair] = value
             }
         } else if let legacy = try? decoder.decode([String: BenchmarkResult].self, from: data) {
             for (key, value) in legacy where !value.fromLiveMining {
@@ -98,7 +102,7 @@ final class BenchmarkStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         let raw = Dictionary(uniqueKeysWithValues: results.map { ($0.key.key, $0.value) })
-        guard let data = try? encoder.encode(StoredFile(version: 3, results: raw)) else { return }
+        guard let data = try? encoder.encode(StoredFile(version: 4, results: raw)) else { return }
         try? data.write(to: url, options: .atomic)
     }
 }

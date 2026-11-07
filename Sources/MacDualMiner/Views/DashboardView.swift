@@ -482,6 +482,19 @@ private struct PowerThermalPanel: View {
                     .help("Heat ages a laptop battery faster. Keeping the battery cooler helps it last.")
             }
             StatRow(label: "Thermal pressure", value: sys.thermalLabel)
+                .foregroundStyle(sys.thermalLevel >= .heavy ? Theme.accent : Color.primary)
+                .help("macOS's own thermal pressure level – the same one `sudo powermetrics --samplers thermal` shows. At Heavy, macOS cuts the chip's clock speed and hashrates drop sharply.")
+            if sys.thermalLevel >= .heavy && coordinator.isMining {
+                Button {
+                    CommunityLinks.open(CommunityLinks.gpuFullSpeedGuide)
+                } label: {
+                    Label("macOS is slowing the chip down for heat, so hashrate is lower than normal. How to cool it…", systemImage: "thermometer.high")
+                        .font(.caption)
+                        .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.link)
+                .foregroundStyle(Theme.accent)
+            }
             StatRow(label: "Power source", value: sys.onBattery ? "Battery" : "AC power")
             StatRow(label: "Idle for", value: Duration.seconds(sys.idleSeconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated)))
             if let problem = coordinator.profit.problem {

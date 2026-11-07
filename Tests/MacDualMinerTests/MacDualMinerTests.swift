@@ -355,9 +355,16 @@ final class BenchmarkFileTests: XCTestCase {
         XCTAssertNil(decoded[EngineAlgo(.kawpow, .kawPow)])   // may hold the first-batch spike
     }
 
-    func testVersion2FileKeepsEverything() {
-        let v2 = #"{"version":2,"results":{"xmrig:RandomX":{"cpuHashrate":8900,"gpuHashrate":0,"date":"2026-10-20T22:40:00Z","coinTag":"XMR","fromLiveMining":true}}}"#
+    func testVersion2FileKeepsDedicatedBenchmarks() {
+        let v2 = #"{"version":2,"results":{"xmrig:RandomX":{"cpuHashrate":8900,"gpuHashrate":0,"date":"2026-10-20T22:40:00Z","coinTag":"XMR","fromLiveMining":false}}}"#
         XCTAssertEqual(BenchmarkStore.decode(Data(v2.utf8))[EngineAlgo(.xmrig, .randomX)]?.cpuHashrate, 8_900)
+    }
+
+    /// 0.5.1 and earlier blended live readings taken while macOS throttled the chip into the benchmark.
+    func testLiveLearnedEntriesDroppedBeforeVersion4() {
+        let body = #"{"kawpow:KawPow":{"cpuHashrate":0,"gpuHashrate":19690000,"date":"2026-11-07T17:30:00Z","coinTag":"RVN","fromLiveMining":true}}"#
+        XCTAssertNil(BenchmarkStore.decode(Data(#"{"version":3,"results":\#(body)}"#.utf8))[EngineAlgo(.kawpow, .kawPow)])
+        XCTAssertNotNil(BenchmarkStore.decode(Data(#"{"version":4,"results":\#(body)}"#.utf8))[EngineAlgo(.kawpow, .kawPow)])
     }
 
     func testVersion2DropsKawpowVersion3KeepsIt() {
