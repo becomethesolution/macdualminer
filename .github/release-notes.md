@@ -4,6 +4,13 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
 
 Fixes from testing GPU mining on a hot MacBook Pro ([full write-up](https://cryptominingonmacs.com/viewtopic.php?t=174)):
 
+- **More live stats in Power & Thermals.** While the Mac runs you now see:
+  - **Charger**: the wattage your charger negotiated with the Mac. If a 140 W charger only gets 94 W (a USB-C hub or an ordinary USB-C cable), it says so and links to [how to fix it](https://cryptominingonmacs.com/viewtopic.php?t=173).
+  - **Battery covering**: how many watts the battery is adding when the Mac uses more than the charger supplies.
+  - **Fans**: each fan's speed.
+  - **GPU busy** and clock speed, and **GPU power**, read the same way as `powermetrics` but without a password.
+  - **GPU memory**: in use, out of what macOS lets the GPU use (marked "raised" if you changed `iogpu.wired_limit_mb`).
+- **Darker sliders and bars.** The CPU and GPU power sliders, pool payout bars and benchmark progress are easier to read in Light mode.
 - **Real thermal pressure.** Power & Thermals now shows macOS's own thermal pressure level (Normal, Moderate, Heavy), the same one `sudo powermetrics --samplers thermal` reports. Before, the app could say "Fair" while macOS was at Heavy and holding the GPU at a quarter of its clock. When it reaches Heavy while mining, the Dashboard says the chip is being slowed for heat and links to how to cool it. **Settings › Rules › Pause under heavy thermal pressure** uses the new reading.
 - **Mac power without battery charging.** On MacBooks, "Mac power now" now comes from the battery controller's system load, so power going into the battery while it charges no longer counts as mining power. Desktops still use the SMC reading.
 - **Throttled hashrates aren't learned as your benchmark.** The app learns real hashrates from long mining runs. It no longer does that while macOS is throttling for heat or while on battery. Live-learned figures saved by older versions are cleared once, since they may include throttled readings. Your dedicated benchmarks are kept. Run **Benchmark this Mac** again to refresh any coin that now shows the reference figure.
