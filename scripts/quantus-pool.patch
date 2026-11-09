@@ -1,0 +1,638 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index d4b4e79..c5c8590 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -1643,6 +1643,7 @@ dependencies = [
+  "quantus-miner-api",
+  "quic-transport",
+  "quinn",
++ "serde_json",
+  "tokio",
+ ]
+ 
+diff --git a/crates/miner-cli/src/main.rs b/crates/miner-cli/src/main.rs
+index c456c20..18db8b9 100644
+--- a/crates/miner-cli/src/main.rs
++++ b/crates/miner-cli/src/main.rs
+@@ -1,6 +1,6 @@
+ use clap::{Parser, Subcommand};
+ use engine_cpu::{AtomicBoolCancelCheck, EngineRange, MinerEngine};
+-use miner_service::{run, ServiceConfig};
++use miner_service::{run, run_pool, stratum::PoolConfig, ServiceConfig};
+ use primitive_types::U512;
+ use rand::RngCore;
+ use std::path::PathBuf;
+@@ -133,6 +133,49 @@ enum Command {
+         #[arg(short, long, env = "MINER_VERBOSE")]
+         verbose: bool,
+     },
++
++    /// Mine on a stratum pool (for example VEIN Pool) instead of a local node
++    Pool {
++        /// Pool address, host:port (stratum+tcp:// is optional)
++        #[arg(long, env = "MINER_POOL_URL")]
++        url: String,
++
++        /// Pool login, usually your QTC address, optionally followed by .worker
++        #[arg(long, env = "MINER_POOL_USER")]
++        user: String,
++
++        /// Pool password (x, or pool options such as d=… for a fixed share difficulty)
++        #[arg(long, env = "MINER_POOL_PASS", default_value = "x")]
++        pass: String,
++
++        /// Number of CPU worker threads (default: 0 when a GPU is used)
++        #[arg(long = "cpu-workers", env = "MINER_CPU_WORKERS")]
++        cpu_workers: Option<usize>,
++
++        /// Number of GPU devices to use for mining (default: auto-detect)
++        #[arg(long = "gpu-devices", env = "MINER_GPU_DEVICES")]
++        gpu_devices: Option<usize>,
++
++        /// GPU batch size in nonces
++        #[arg(long = "gpu-batch-size", env = "MINER_GPU_BATCH_SIZE", value_parser = clap::value_parser!(u32).range(1..))]
++        gpu_batch_size: Option<u32>,
++
++        /// CPU batch size in hashes
++        #[arg(long = "cpu-batch-size", env = "MINER_CPU_BATCH_SIZE", default_value_t = DEFAULT_CPU_BATCH_SIZE, value_parser = clap::value_parser!(u64).range(1..))]
++        cpu_batch_size: u64,
++
++        /// GPU throttle delay in milliseconds between batches (0 = no throttle)
++        #[arg(long = "gpu-throttle-ms", env = "MINER_GPU_THROTTLE_MS", default_value_t = 0)]
++        gpu_throttle_ms: u64,
++
++        /// Allow integrated GPUs even when discrete GPUs are available
++        #[arg(long = "allow-integrated", env = "MINER_ALLOW_INTEGRATED")]
++        allow_integrated: bool,
++
++        /// Enable verbose logging
++        #[arg(short, long, env = "MINER_VERBOSE")]
++        verbose: bool,
++    },
+ }
+ 
+ /// Quantus External Miner CLI
+@@ -228,6 +271,52 @@ async fn main() {
+             }
+         }
+ 
++        Command::Pool {
++            url,
++            user,
++            pass,
++            cpu_workers,
++            gpu_devices,
++            gpu_batch_size,
++            cpu_batch_size,
++            gpu_throttle_ms,
++            allow_integrated,
++            verbose,
++        } => {
++            if std::env::var("RUST_LOG").is_err() {
++                // Keep the per-batch GPU logs out; show pool status, speed and shares.
++                let level = if verbose {
++                    "info,miner_service=debug,wgpu=error,wgpu_core=error,wgpu_hal=error,naga=error"
++                } else {
++                    "warn,miner_service::stratum=info,wgpu=error,wgpu_core=error,wgpu_hal=error,naga=error"
++                };
++                std::env::set_var("RUST_LOG", level);
++            }
++            env_logger::init();
++            let pool = PoolConfig { url, user, pass };
++            match run_pool(
++                pool,
++                cpu_workers,
++                gpu_devices,
++                resolve_gpu_batch_size(gpu_batch_size, false),
++                cpu_batch_size,
++                gpu_throttle_ms,
++                allow_integrated,
++            )
++            .await
++            {
++                Ok(()) => {}
++                Err(e) if e.downcast_ref::<miner_service::stratum::PoolLoginRejected>().is_some() => {
++                    log::error!("{e}");
++                    std::process::exit(2);
++                }
++                Err(e) => {
++                    log::error!("Pool miner terminated with error: {e:?}");
++                    std::process::exit(1);
++                }
++            }
++        }
++
+         Command::Benchmark {
+             cpu_workers,
+             gpu_devices,
+diff --git a/crates/miner-service/Cargo.toml b/crates/miner-service/Cargo.toml
+index bfa3870..16a7ccb 100644
+--- a/crates/miner-service/Cargo.toml
++++ b/crates/miner-service/Cargo.toml
+@@ -18,6 +18,7 @@ log = { workspace = true }
+ crossbeam-channel = { workspace = true }
+ num_cpus = { workspace = true }
+ anyhow = { workspace = true }
++serde_json = { workspace = true, features = ["std"] }
+ 
+ # QUIC transport
+ quinn = { workspace = true }
+diff --git a/crates/miner-service/src/lib.rs b/crates/miner-service/src/lib.rs
+index 9a64ee0..0ecd461 100644
+--- a/crates/miner-service/src/lib.rs
++++ b/crates/miner-service/src/lib.rs
+@@ -9,6 +9,7 @@
+ #![forbid(unsafe_code)]
+ 
+ pub mod quic;
++pub mod stratum;
+ 
+ use crossbeam_channel::{bounded, Receiver, Sender};
+ use engine_cpu::{EngineCandidate, EngineRange, JobIdCancelCheck, MinerEngine};
+@@ -83,6 +84,22 @@ fn generate_random_nonce() -> U512 {
+     U512::from_big_endian(&bytes)
+ }
+ 
++/// Random start nonce and inclusive end for a search. With a prefix, both keep
++/// the prefix as their leading big-endian bytes, so every nonce in between does too.
++pub fn nonce_range(prefix: Option<&[u8]>) -> (U512, U512) {
++    let start = generate_random_nonce();
++    match prefix {
++        Some(p) if !p.is_empty() && p.len() < 64 => {
++            let mut s = start.to_big_endian();
++            s[..p.len()].copy_from_slice(p);
++            let mut e = [0xffu8; 64];
++            e[..p.len()].copy_from_slice(p);
++            (U512::from_big_endian(&s), U512::from_big_endian(&e))
++        }
++        _ => (start, U512::MAX),
++    }
++}
++
+ /// Why the current job was stopped. Recorded by the pool so workers can log
+ /// an accurate reason when they notice the job ID changed mid-search.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -133,6 +150,9 @@ pub struct MiningJob {
+     pub ctx: pow_core::JobContext,
+     /// Job ID to detect stale results after job transitions
+     pub job_id: u64,
++    /// Pool-assigned extranonce: when set, workers only search nonces whose
++    /// first (most significant, big-endian) bytes equal this prefix.
++    pub nonce_prefix: Option<Vec<u8>>,
+ }
+ 
+ /// Persistent worker thread pool that keeps threads alive between jobs.
+@@ -260,6 +280,17 @@ impl WorkerPool {
+     ///
+     /// Returns the new job ID, which can be used to filter stale results.
+     pub fn start_job(&self, header_hash: [u8; 32], difficulty: U512) -> u64 {
++        self.start_job_with_prefix(header_hash, difficulty, None)
++    }
++
++    /// Like [`start_job`](Self::start_job), but every worker keeps the nonce's
++    /// leading big-endian bytes equal to `nonce_prefix` (a pool extranonce).
++    pub fn start_job_with_prefix(
++        &self,
++        header_hash: [u8; 32],
++        difficulty: U512,
++        nonce_prefix: Option<Vec<u8>>,
++    ) -> u64 {
+         // A new job means a new block arrived; record that so workers still
+         // finishing the old job log the right reason.
+         self.job_stop_reason
+@@ -275,6 +306,7 @@ impl WorkerPool {
+         let job = MiningJob {
+             ctx,
+             job_id: new_job_id,
++            nonce_prefix,
+         };
+ 
+         // Dispatch job to all workers using bounded channels (capacity 16).
+@@ -415,9 +447,9 @@ fn worker_loop(
+         let job_id = job.job_id;
+         log::debug!("[WORKER {type_str}-{worker_id}] Received job {job_id}");
+ 
+-        // Generate random starting nonce for this job
+-        let start = generate_random_nonce();
+-        let end = U512::MAX;
++        // Generate random starting nonce for this job (inside the pool's
++        // extranonce slice when one is set)
++        let (start, end) = nonce_range(job.nonce_prefix.as_deref());
+ 
+         log::debug!("[WORKER {type_str}-{worker_id}] Starting search for job {job_id}");
+ 
+@@ -716,3 +748,36 @@ pub async fn run(config: ServiceConfig) -> anyhow::Result<()> {
+     )
+     .await
+ }
++
++/// Start mining on a stratum pool instead of a local node.
++///
++/// CPU workers default to 0 here: on Apple Silicon the GPU alone hashes faster
++/// than GPU + CPU, because CPU workers compete with the threads feeding the GPU.
++pub async fn run_pool(
++    pool: stratum::PoolConfig,
++    cpu_workers: Option<usize>,
++    gpu_devices: Option<usize>,
++    gpu_batch_size: u32,
++    cpu_batch_size: u64,
++    gpu_throttle_ms: u64,
++    allow_integrated: bool,
++) -> anyhow::Result<()> {
++    let (gpu_engine, gpu_devices) =
++        resolve_gpu_configuration(gpu_devices, gpu_batch_size, gpu_throttle_ms, allow_integrated)?;
++    let cpu_workers = cpu_workers.unwrap_or(if gpu_devices > 0 { 0 } else { (num_cpus::get() / 2).max(1) });
++    if cpu_workers == 0 && gpu_devices == 0 {
++        anyhow::bail!("No workers configured. Specify --cpu-workers > 0 or --gpu-devices > 0.");
++    }
++    let cpu_engine: Option<Arc<dyn MinerEngine>> = if cpu_workers > 0 {
++        Some(Arc::new(engine_cpu::FastCpuEngine::new(cpu_batch_size)))
++    } else {
++        None
++    };
++    log::warn!(
++        "Pool mining with {} CPU workers and {} GPU device(s){}",
++        cpu_workers,
++        gpu_devices,
++        gpu_engine.as_ref().map(|e| format!(" ({})", e.name())).unwrap_or_default()
++    );
++    stratum::connect_and_mine_pool(pool, cpu_engine, gpu_engine, cpu_workers, gpu_devices).await
++}
+diff --git a/crates/miner-service/src/stratum.rs b/crates/miner-service/src/stratum.rs
+new file mode 100644
+index 0000000..a89b48a
+--- /dev/null
++++ b/crates/miner-service/src/stratum.rs
+@@ -0,0 +1,372 @@
++//! Stratum (JSON over TCP) client for mining Quantus on a pool.
++//!
++//! Speaks the JSON-lines protocol Quantus pools such as VEIN Pool use:
++//!
++//! - `mining.subscribe` / `mining.authorize` (login = wallet[.worker])
++//! - pool → miner `job` notifications:
++//!   `{"method":"job","params":{"clean_jobs":true,"job":{"job_id":"…","mining_hash":"<32-byte hex>",
++//!   "difficulty":4000000000,"target":"<64-byte hex>","extranonce":"<hex>"}}}`
++//! - miner → pool `mining.submit` with `{"job_id":"…","nonce":"<64-byte big-endian hex>"}`
++//!
++//! The extranonce is the leading big-endian bytes of every nonce this connection
++//! may use, so workers search only inside that slice. Each share found restarts
++//! the job, so the GPU keeps producing shares until the pool sends new work.
++
++use std::collections::HashMap;
++use std::sync::Arc;
++use std::time::{Duration, Instant};
++
++use engine_cpu::MinerEngine;
++use pow_core::format_hashrate;
++use primitive_types::U512;
++use serde_json::{json, Value};
++use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
++use tokio::net::TcpStream;
++
++use crate::{EngineType, JobStopReason, WorkerPool};
++
++/// How to reach and log in to the pool.
++#[derive(Clone, Debug)]
++pub struct PoolConfig {
++    /// `host:port` (a leading `stratum+tcp://` is accepted and ignored).
++    pub url: String,
++    /// Pool login, usually `wallet` or `wallet.worker`.
++    pub user: String,
++    /// Pool password (`x`, or options such as `d=…` for a fixed share difficulty).
++    pub pass: String,
++}
++
++/// The pool refused the login (bad wallet etc.) – retrying won't help.
++#[derive(Debug)]
++pub struct PoolLoginRejected(pub String);
++
++impl std::fmt::Display for PoolLoginRejected {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        write!(f, "pool rejected the login: {}", self.0)
++    }
++}
++
++impl std::error::Error for PoolLoginRejected {}
++
++#[derive(Clone, Debug)]
++struct PoolJob {
++    job_id: String,
++    header: [u8; 32],
++    difficulty: U512,
++    prefix: Vec<u8>,
++}
++
++#[derive(Default)]
++struct ShareStats {
++    accepted: u64,
++    rejected: u64,
++}
++
++/// Connect to the pool and mine until a permanent error; reconnects with backoff otherwise.
++pub async fn connect_and_mine_pool(
++    config: PoolConfig,
++    cpu_engine: Option<Arc<dyn MinerEngine>>,
++    gpu_engine: Option<Arc<dyn MinerEngine>>,
++    cpu_workers: usize,
++    gpu_devices: usize,
++) -> anyhow::Result<()> {
++    let worker_pool = WorkerPool::new(cpu_engine, gpu_engine, cpu_workers, gpu_devices);
++    let address = config
++        .url
++        .trim()
++        .trim_start_matches("stratum+tcp://")
++        .trim_start_matches("stratum://")
++        .to_string();
++    let mut stats = ShareStats::default();
++    let mut reconnect_delay = Duration::from_secs(2);
++    const MAX_RECONNECT_DELAY: Duration = Duration::from_secs(60);
++
++    loop {
++        log::info!("🌐 Connecting to pool {address}");
++        let started = Instant::now();
++        match mine_on_connection(&address, &config, &worker_pool, &mut stats).await {
++            Ok(()) => log::warn!("Pool closed the connection"),
++            Err(e) => {
++                worker_pool.stop_current_job(JobStopReason::ConnectionLost);
++                if e.downcast_ref::<PoolLoginRejected>().is_some() {
++                    log::error!("❌ {e}");
++                    return Err(e);
++                }
++                log::warn!("Pool connection lost: {e}");
++            }
++        }
++        worker_pool.stop_current_job(JobStopReason::ConnectionLost);
++        if started.elapsed() > Duration::from_secs(120) {
++            reconnect_delay = Duration::from_secs(2);
++        }
++        log::info!("Reconnecting in {}s", reconnect_delay.as_secs());
++        tokio::time::sleep(reconnect_delay).await;
++        reconnect_delay = (reconnect_delay * 2).min(MAX_RECONNECT_DELAY);
++    }
++}
++
++async fn mine_on_connection(
++    address: &str,
++    config: &PoolConfig,
++    worker_pool: &WorkerPool,
++    stats: &mut ShareStats,
++) -> anyhow::Result<()> {
++    let stream = tokio::time::timeout(Duration::from_secs(20), TcpStream::connect(address))
++        .await
++        .map_err(|_| anyhow::anyhow!("timed out connecting to {address}"))??;
++    stream.set_nodelay(true)?;
++    let (reader, mut writer) = stream.into_split();
++    let mut lines = BufReader::new(reader).lines();
++
++    let agent = format!("quantus-miner/{} (MacDualMiner)", env!("CARGO_PKG_VERSION"));
++    send(&mut writer, &json!({"id": 1, "method": "mining.subscribe", "params": [agent]})).await?;
++    send(
++        &mut writer,
++        &json!({"id": 2, "method": "mining.authorize", "params": [config.user, config.pass]}),
++    )
++    .await?;
++
++    let mut next_id: u64 = 3;
++    let mut pending: HashMap<u64, (String, Instant)> = HashMap::new();
++    let mut current: Option<PoolJob> = None;
++    let mut internal_job_id: u64 = 0;
++    let mut window_hashes: u64 = 0;
++    let mut window_start = Instant::now();
++    let mut last_message = Instant::now();
++    let result_rx = worker_pool.result_receiver().clone();
++
++    loop {
++        // Collect finished worker searches (hash counts and any shares).
++        while let Ok(result) = result_rx.try_recv() {
++            window_hashes += result.hash_count;
++            match result.engine_type {
++                EngineType::Cpu => metrics::record_cpu_hashes(result.hash_count),
++                EngineType::Gpu => metrics::record_gpu_hashes(result.hash_count),
++            }
++            if result.job_id != internal_job_id {
++                continue;
++            }
++            let (Some(candidate), Some(job)) = (result.candidate, current.as_ref()) else {
++                continue;
++            };
++            let nonce_hex = hex::encode(candidate.nonce.to_big_endian());
++            if !nonce_hex.starts_with(&hex::encode(&job.prefix)) {
++                log::warn!("Dropping a share outside the pool's nonce range");
++            } else {
++                let id = next_id;
++                next_id += 1;
++                pending.insert(id, (job.job_id.clone(), Instant::now()));
++                send(
++                    &mut writer,
++                    &json!({"id": id, "method": "mining.submit",
++                            "params": {"job_id": job.job_id, "nonce": nonce_hex}}),
++                )
++                .await?;
++                log::debug!("Submitted share for job {}", job.job_id);
++            }
++            // Keep mining the same job for the next share.
++            internal_job_id = worker_pool.start_job_with_prefix(
++                job.header,
++                job.difficulty,
++                Some(job.prefix.clone()),
++            );
++        }
++
++        let elapsed = window_start.elapsed();
++        if elapsed >= Duration::from_secs(10) {
++            let rate = window_hashes as f64 / elapsed.as_secs_f64();
++            log::info!(
++                "speed: {} | shares accepted {} rejected {}",
++                format_hashrate(rate),
++                stats.accepted,
++                stats.rejected
++            );
++            window_hashes = 0;
++            window_start = Instant::now();
++        }
++        if last_message.elapsed() > Duration::from_secs(180) {
++            anyhow::bail!("no message from the pool for 3 minutes");
++        }
++        pending.retain(|id, (_, sent)| {
++            let expired = sent.elapsed() > Duration::from_secs(60);
++            if expired {
++                log::warn!("No answer from the pool for share {id}");
++            }
++            !expired
++        });
++
++        tokio::select! {
++            line = lines.next_line() => {
++                let Some(line) = line? else { return Ok(()) };
++                last_message = Instant::now();
++                let line = line.trim();
++                if line.is_empty() { continue; }
++                let msg: Value = match serde_json::from_str(line) {
++                    Ok(v) => v,
++                    Err(_) => { log::warn!("Unreadable pool message: {}", truncate(line)); continue; }
++                };
++                handle_message(&msg, &mut current, &mut internal_job_id, &mut pending, stats, worker_pool)?;
++            }
++            _ = tokio::time::sleep(Duration::from_millis(5)) => {}
++        }
++    }
++}
++
++fn handle_message(
++    msg: &Value,
++    current: &mut Option<PoolJob>,
++    internal_job_id: &mut u64,
++    pending: &mut HashMap<u64, (String, Instant)>,
++    stats: &mut ShareStats,
++    worker_pool: &WorkerPool,
++) -> anyhow::Result<()> {
++    if let Some(method) = msg.get("method").and_then(Value::as_str) {
++        match method {
++            "job" | "mining.notify" => match parse_job(msg.get("params")) {
++                Some(job) => {
++                    let new_block = current.as_ref().map(|c| c.header) != Some(job.header);
++                    if new_block {
++                        log::info!(
++                            "🧱 New job {} (difficulty {}, header 0x{}…)",
++                            job.job_id,
++                            job.difficulty,
++                            &hex::encode(job.header)[..12]
++                        );
++                    }
++                    *internal_job_id = worker_pool.start_job_with_prefix(
++                        job.header,
++                        job.difficulty,
++                        Some(job.prefix.clone()),
++                    );
++                    *current = Some(job);
++                }
++                None => log::warn!("Couldn't read pool job: {}", truncate(&msg.to_string())),
++            },
++            other => log::debug!("Ignoring pool message {other}"),
++        }
++        return Ok(());
++    }
++
++    let id = msg.get("id").and_then(Value::as_u64).unwrap_or(0);
++    let error = msg.get("error").filter(|e| !e.is_null());
++    let ok = error.is_none() && msg.get("result").map(|r| !r.is_null() && r != &Value::Bool(false)).unwrap_or(false);
++    let reason = error
++        .map(|e| e.get("message").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| e.to_string()))
++        .unwrap_or_else(|| "rejected".to_string());
++    match id {
++        1 => {
++            if !ok {
++                log::warn!("Pool subscribe answered: {reason}");
++            }
++        }
++        2 => {
++            if ok {
++                log::info!("✅ Logged in to the pool");
++            } else {
++                return Err(PoolLoginRejected(reason).into());
++            }
++        }
++        _ => {
++            if let Some((job_id, sent)) = pending.remove(&id) {
++                let ms = sent.elapsed().as_millis();
++                if ok {
++                    stats.accepted += 1;
++                    log::info!(
++                        "accepted ({}/{}) job {job_id} ({ms} ms)",
++                        stats.accepted,
++                        stats.accepted + stats.rejected
++                    );
++                } else {
++                    stats.rejected += 1;
++                    log::warn!(
++                        "rejected ({}/{}) job {job_id}: {reason}",
++                        stats.rejected,
++                        stats.accepted + stats.rejected
++                    );
++                }
++            }
++        }
++    }
++    Ok(())
++}
++
++fn parse_job(params: Option<&Value>) -> Option<PoolJob> {
++    let params = params?;
++    let job = params.get("job").unwrap_or(params);
++    let job_id = match job.get("job_id")? {
++        Value::String(s) => s.clone(),
++        other => other.to_string(),
++    };
++    let header: [u8; 32] = hex::decode(job.get("mining_hash")?.as_str()?.trim_start_matches("0x"))
++        .ok()?
++        .try_into()
++        .ok()?;
++    let difficulty = match job.get("difficulty") {
++        Some(Value::Number(n)) => U512::from_dec_str(&n.to_string()).ok()?,
++        Some(Value::String(s)) => U512::from_dec_str(s).ok()?,
++        _ => {
++            // Fall back to the target: difficulty = MAX / target.
++            let target = hex::decode(job.get("target")?.as_str()?).ok()?;
++            if target.len() != 64 {
++                return None;
++            }
++            let t = U512::from_big_endian(&target);
++            if t.is_zero() {
++                return None;
++            }
++            U512::MAX / t
++        }
++    };
++    if difficulty.is_zero() {
++        return None;
++    }
++    let prefix = match job.get("extranonce").and_then(Value::as_str) {
++        Some(s) => hex::decode(s).ok()?,
++        None => Vec::new(),
++    };
++    if prefix.len() >= 32 {
++        return None;
++    }
++    Some(PoolJob { job_id, header, difficulty, prefix })
++}
++
++async fn send(writer: &mut tokio::net::tcp::OwnedWriteHalf, value: &Value) -> anyhow::Result<()> {
++    let mut line = value.to_string();
++    line.push('\n');
++    writer.write_all(line.as_bytes()).await?;
++    Ok(())
++}
++
++fn truncate(s: &str) -> String {
++    s.chars().take(200).collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn parses_vein_pool_job() {
++        let msg: Value = serde_json::from_str(r#"{"jsonrpc":"2.0","method":"job","params":{"clean_jobs":true,"job":{"difficulty":4000000000,"extranonce":"fe560878","job_id":"a8079838_4000000000","mining_hash":"7bd4c227516d95604015367d105a349ae1efee41acdc1111ecd6df87393fbc5c","target":"0000000112e0be826d694b2e62d01511f12a6061fbaec8bc02357593e70e52ba484c054d5808bbcc85905e6dafc20b38ff612fd6ee74f962683b38f7539a421c"}}}"#).unwrap();
++        let job = parse_job(msg.get("params")).unwrap();
++        assert_eq!(job.job_id, "a8079838_4000000000");
++        assert_eq!(job.difficulty, U512::from(4_000_000_000u64));
++        assert_eq!(job.prefix, vec![0xfe, 0x56, 0x08, 0x78]);
++        assert_eq!(hex::encode(job.header), "7bd4c227516d95604015367d105a349ae1efee41acdc1111ecd6df87393fbc5c");
++        // The pool's target is MAX / difficulty, the same rule JobContext uses.
++        let ctx = pow_core::JobContext::new(job.header, job.difficulty);
++        assert!(hex::encode(ctx.target.to_big_endian()).starts_with("0000000112e0be826d694b2e"));
++    }
++
++    #[test]
++    fn prefixed_range_stays_inside_the_extranonce() {
++        let prefix = [0xfe, 0x56, 0x08, 0x78];
++        for _ in 0..100 {
++            let (start, end) = crate::nonce_range(Some(&prefix));
++            assert!(start <= end);
++            assert_eq!(&start.to_big_endian()[..4], &prefix);
++            assert_eq!(&end.to_big_endian()[..4], &prefix);
++            assert!(end.to_big_endian()[4..].iter().all(|b| *b == 0xff));
++        }
++    }
++}
