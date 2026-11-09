@@ -20,6 +20,12 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 - License: GNU General Public License v3.0
 - The bundled binary is the unmodified `v0.19.0-alpha.0-m1` release asset, pinned by SHA-256 in `scripts/build-app.sh`. Source code is available at https://github.com/gyf304/ethminer-m1.
 
+## quantus-miner
+
+- Project: https://github.com/Quantus-Network/quantus-miner, the official Quantus (QTC) miner
+- License: Apache License 2.0. The bundled copy of the license is in `Contents/Resources/licenses/quantus-miner-LICENSE.txt`.
+- Built from source at the commit pinned in `scripts/build-app.sh`, with MacDualMiner's changes in `scripts/quantus-pool.patch`: a `pool` command that mines on stratum pools (subscribe/authorize, pool jobs, extranonce-prefixed nonce ranges, share submission) and quieter logs with speed and share counts. The upstream miner only connects to a local Quantus node.
+
 ## UselethMiner (not bundled)
 
 - Project: https://github.com/Chainfire/UselethMiner, closed-source freeware by Chainfire with a 1% dev fee
@@ -27,7 +33,7 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 
 ## Data sources used at runtime
 
-- Profit check: WhatToMine (network hashrate, block reward, BTC exchange rate and volume per coin)
+- Profit check: WhatToMine (network hashrate, block reward, BTC exchange rate and volume per coin); for Quantus, VEIN Pool's public API (network difficulty and block reward) and CoinGecko (QTC price and volume)
 - Prices: CoinGecko, Coinpaprika
 - Reference hashrates: cryptominingonmacs.com
 - Monero network: SupportXMR public API, Monero node JSON-RPC

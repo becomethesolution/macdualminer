@@ -1,5 +1,10 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.3
+
+- **Quantus (QTC) on the GPU.** MacDualMiner now bundles the official [Quantus miner](https://github.com/Quantus-Network/quantus-miner), which mines on the GPU through Metal. The official miner only worked with your own Quantus node, so MacDualMiner adds pool mining to it ([the patch](https://github.com/becomethesolution/macdualminer/blob/main/scripts/quantus-pool.patch)) and mines on VEIN Pool. On an M5 Max it does about 108 MH/s with the GPU alone, and VEIN accepted all 307 of 307 test shares. Profit Check ranks Quantus with live network numbers from VEIN Pool and the price from CoinGecko (Quantus isn't on WhatToMine). You need a Quantus wallet (`qz…` address, from the Quantus app). Payouts start at 0.01 QTC, and VEIN is a small pool, so they can be days apart. Marked beta while more Macs try it.
+- **Pools set up for Neoxa, Neurai and OctaSpace.** These coins were in Profit Check but needed a pool added by hand. Now: Neoxa on VEIN Pool, Neurai on Kryptex and OctaSpace on Kryptex. Ravencoin also gets Kryptex as a second pool.
+
 ## What's new in 0.5.2
 
 Fixes from testing GPU mining on a hot MacBook Pro ([full write-up](https://cryptominingonmacs.com/viewtopic.php?t=174)):

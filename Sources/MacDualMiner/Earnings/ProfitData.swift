@@ -55,6 +55,31 @@ enum WhatToMineParser {
     }
 }
 
+/// Quantus (QTC) isn't on WhatToMine. Network numbers come from VEIN Pool's API (a Miningcore pool) and
+/// the price from CoinGecko. Its target is MAX / difficulty, so a hash wins a block with probability
+/// 1 / difficulty: coins per second = hashrate × reward / difficulty. Expressed as a CoinMarket with
+/// networkHashrate = difficulty / blockTime, coinsPerSecond gives exactly that for any blockTime.
+enum QuantusMarketParser {
+    static let poolsURL = "https://veinpool.fr/api/pools"
+    static let priceURL = "https://api.coingecko.com/api/v3/simple/price?ids=quantus&vs_currencies=btc&include_24hr_vol=true"
+
+    static func market(pools: Any?, price: Any?) -> CoinMarket? {
+        guard let root = pools as? [String: Any], let list = root["pools"] as? [[String: Any]],
+              let pool = list.first(where: { (($0["coin"] as? [String: Any])?["symbol"] as? String) == "QTC"
+                                             && (($0["coin"] as? [String: Any])?["algorithm"] as? String)?.contains("QPoW") == true }),
+              let stats = pool["networkStats"] as? [String: Any],
+              let difficulty = WhatToMineParser.num(stats["networkDifficulty"]), difficulty > 0,
+              let reward = WhatToMineParser.num(stats["blockReward"]), reward > 0,
+              let quote = (price as? [String: Any])?["quantus"] as? [String: Any],
+              let btc = WhatToMineParser.num(quote["btc"]), btc > 0 else { return nil }
+        let blockTime = 12.0
+        return CoinMarket(tag: "QTC", name: "Quantus", algorithm: Algorithm.qpow.rawValue, blockTime: blockTime,
+                          blockReward: reward, blockReward24: nil, networkHashrate: difficulty / blockTime,
+                          exchangeRateBTC: btc, exchangeRateBTC24: nil,
+                          volumeBTC: WhatToMineParser.num(quote["btc_24h_vol"]), lagging: false)
+    }
+}
+
 /// Live multi-coin market data for the profit check.
 @MainActor
 @Observable
@@ -87,17 +112,24 @@ final class ProfitDataService {
         async let gpu = MarketDataService.getData("https://whattomine.com/coins.json")
         async let cpu = MarketDataService.getData("https://whattomine.com/cpu.json")
         async let btc = MarketDataService.getJSON("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd")
+        async let qtcPools = MarketDataService.getJSON(QuantusMarketParser.poolsURL)
+        async let qtcPrice = MarketDataService.getJSON(QuantusMarketParser.priceURL)
 
-        var merged: [String: CoinMarket] = [:]
+        var fromWhatToMine: [String: CoinMarket] = [:]
         for data in [await gpu, await cpu].compactMap({ $0 }) {
-            for m in WhatToMineParser.parse(data) { merged["\(m.tag)|\(m.algorithm)"] = m }
+            for m in WhatToMineParser.parse(data) { fromWhatToMine["\(m.tag)|\(m.algorithm)"] = m }
         }
+        let qtcKey = "QTC|\(Algorithm.qpow.rawValue)"
+        let qtc = QuantusMarketParser.market(pools: await qtcPools, price: await qtcPrice)
+        // Each source falls back to its own last good data, so one failing doesn't wipe the other.
+        var merged = fromWhatToMine.isEmpty ? markets.filter { $0.key != qtcKey } : fromWhatToMine
+        if let qtc = qtc ?? markets[qtcKey] { merged[qtcKey] = qtc }
         if let json = await btc as? [String: Any],
            let price = MarketDataService.number((json["bitcoin"] as? [String: Any])?["usd"]) {
             btcUSD = price
         }
-        if !merged.isEmpty { markets = merged }
-        problem = merged.isEmpty ? "Couldn't reach WhatToMine – profit check uses the last data it had" :
+        markets = merged
+        problem = fromWhatToMine.isEmpty ? "Couldn't reach WhatToMine – profit check uses the last data it had" :
                   (btcUSD == nil ? "Couldn't fetch the BTC price" : nil)
         lastUpdated = Date()
     }

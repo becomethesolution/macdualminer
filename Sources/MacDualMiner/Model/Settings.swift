@@ -275,6 +275,7 @@ struct MinerSettings: Codable, Equatable {
         guard let pool = pool(for: coin) else { return "Needs a pool" }
         if option.engine == .useleth && pool.tls { return "UselethMiner can't use TLS pools" }
         if option.engine == .kawpow && pool.tls { return "kawpow-metal can't use TLS pools" }
+        if option.engine == .quantus && pool.tls { return "quantus-miner can't use TLS pools" }
         if pool.paysViaUnmineable {
             return unmineableAddress.trimmingCharacters(in: .whitespaces).isEmpty
                 ? "Needs your \(unmineablePayoutCoin) payout address" : nil
@@ -310,6 +311,7 @@ struct MinerSettings: Codable, Equatable {
         case .kawpow: return gpuEnabled
         case .ethminer: return gpuEnabled && ethminerEnabled
         case .useleth: return cpuEnabled && gpuEnabled && uselethEnabled
+        case .quantus: return gpuEnabled
         }
     }
 }

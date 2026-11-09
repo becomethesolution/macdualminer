@@ -11,6 +11,7 @@ final class MiningCoordinator {
     let kawpow = KawpowController()
     let ethminer = EthminerController()
     let useleth = UselethController()
+    let quantus = QuantusController()
     let system = SystemMonitor()
     let market = MarketDataService()      // XMR / RVN specific fallback data
     let profit = ProfitDataService()      // WhatToMine data for every coin
@@ -52,7 +53,7 @@ final class MiningCoordinator {
     @ObservationIgnored private var lastPowerRecord: [EngineAlgo: Date] = [:]
 
     var settings: MinerSettings { store.settings }
-    var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth] }
+    var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth, quantus] }
     var isMining: Bool { engines.contains { $0.isMining } }
     /// benchmarkProgress is observed, so views re-render when a benchmark starts or ends.
     var isBenchmarking: Bool { benchmarkTask != nil || benchmarkProgress != nil }
@@ -63,6 +64,7 @@ final class MiningCoordinator {
         case .kawpow: return kawpow
         case .ethminer: return ethminer
         case .useleth: return useleth
+        case .quantus: return quantus
         }
     }
 
@@ -269,6 +271,7 @@ final class MiningCoordinator {
         kawpow.process.dutyCycle = s.gpuPowerFactor
         ethminer.process.dutyCycle = s.gpuPowerFactor
         useleth.process.dutyCycle = s.gpuPowerFactor
+        quantus.process.dutyCycle = s.gpuPowerFactor
         xmrig.process.dutyCycle = 1
 
         recordLiveBenchmarks()
@@ -279,7 +282,7 @@ final class MiningCoordinator {
     private func expectedSignature(_ kind: EngineKind, job: MiningJob) -> String {
         switch kind {
         case .xmrig, .useleth: return job.signature + "|" + settings.cpuTuningSignature
-        case .kawpow, .ethminer: return job.signature
+        case .kawpow, .ethminer, .quantus: return job.signature
         }
     }
 
@@ -853,6 +856,7 @@ enum WalletValidator {
         case "XMR": return isMonero(address)
         case "RVN": return isRavencoin(address)
         case "ETHW", "QUAI", "ETI", "OCTA", "QKC": return isHex40(address)
+        case "QTC": return address.hasPrefix("qz") && address.count >= 40 && !address.contains(" ")
         default: return address.contains(" ") ? false : nil
         }
     }

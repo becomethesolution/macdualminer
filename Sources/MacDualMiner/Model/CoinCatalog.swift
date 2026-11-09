@@ -15,6 +15,9 @@ enum Algorithm: String, Codable, CaseIterable, Identifiable {
     /// Tari's standalone RandomX chain. Same hashing as RandomX (the pool supplies Tari's seed), so it
     /// shares RandomX's benchmarks; only the market data differs.
     case tariRandomX = "TariRandomX"
+    /// Quantus (QTC) proof of work: Poseidon2 hashing. Not on WhatToMine; its market data comes from
+    /// VEIN Pool's API and CoinGecko.
+    case qpow = "QPoW"
     var id: String { rawValue }
 
     /// The algorithm whose hashrate and power numbers apply.
@@ -51,7 +54,7 @@ struct EngineAlgo: Hashable, Codable {
 
 /// A mining program bundled with the app.
 enum EngineKind: String, Codable, CaseIterable, Identifiable {
-    case xmrig, kawpow, ethminer, useleth
+    case xmrig, kawpow, ethminer, useleth, quantus
     var id: String { rawValue }
 
     var displayName: String {
@@ -60,6 +63,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .kawpow: return "kawpow-metal"
         case .ethminer: return "ethminer-m1"
         case .useleth: return "UselethMiner"
+        case .quantus: return "quantus-miner"
         }
     }
 
@@ -68,6 +72,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .xmrig: return [.randomX, .ghostRider]
         case .kawpow: return [.kawPow]
         case .ethminer, .useleth: return [.ethash]
+        case .quantus: return [.qpow]
         }
     }
 
@@ -77,7 +82,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     var devices: Set<Device> {
         switch self {
         case .xmrig: return [.cpu]
-        case .kawpow, .ethminer: return [.gpu]
+        case .kawpow, .ethminer, .quantus: return [.gpu]
         case .useleth: return [.cpu, .gpu]
         }
     }
@@ -90,7 +95,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     var devFeePercent: Double {
         switch self {
         case .xmrig, .useleth: return 1
-        case .kawpow, .ethminer: return 0
+        case .kawpow, .ethminer, .quantus: return 0
         }
     }
 
@@ -100,6 +105,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .kawpow: return "Metal"
         case .ethminer: return "OpenCL"
         case .useleth: return "ARMv8 + Metal"
+        case .quantus: return "Metal (wgpu)"
         }
     }
 
@@ -109,6 +115,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .kawpow: return AppPaths.kawpowExecutable
         case .ethminer: return AppPaths.ethminerExecutable
         case .useleth: return AppPaths.uselethExecutable
+        case .quantus: return AppPaths.quantusExecutable
         }
     }
 }
@@ -207,6 +214,13 @@ enum CoinCatalog {
                  walletHint: "N… address", note: nil, experimental: false, xmrigAlgo: nil),
         CoinSpec(tag: "KRGN", name: "Kerrigan", algorithm: .kawPow, engines: [.kawpow], pools: [],
                  walletHint: "Address", note: "Add a Kerrigan pool under Coins & Wallets", experimental: true, xmrigAlgo: nil),
+
+        // MARK: GPU – QPoW via quantus-miner (MacDualMiner's pool patch)
+        CoinSpec(tag: "QTC", name: "Quantus", algorithm: .qpow, engines: [.quantus],
+                 pools: [PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3040", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
+                 walletHint: "qz… address (Quantus wallet app)",
+                 note: "Pays out from 0.01 QTC. VEIN is a small pool, so payouts can be days apart",
+                 experimental: true, xmrigAlgo: nil),
 
         // MARK: GPU / CPU+GPU – Ethash via ethminer-m1 or UselethMiner
         CoinSpec(tag: "ETHW", name: "EthereumPoW", algorithm: .ethash, engines: [.ethminer, .useleth],

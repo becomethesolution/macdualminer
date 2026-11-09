@@ -437,3 +437,53 @@ final class ChargerReadingTests: XCTestCase {
         XCTAssertFalse(ChargerReading(watts: 79, name: nil, ratedWatts: nil).isUnderDelivering)
     }
 }
+
+final class QuantusTests: XCTestCase {
+    @MainActor func testParsesSpeedSharesAndLoginFailure() {
+        let q = QuantusController()
+        q.parse("[2026-11-09T11:32:31Z INFO  miner_service::stratum] ✅ Logged in to the pool")
+        XCTAssertEqual(q.phase, "Logged in – waiting for work")
+        q.parse("[2026-11-09T11:32:41Z INFO  miner_service::stratum] speed: 108.75 MH/s | shares accepted 8 rejected 0")
+        XCTAssertEqual(q.displayHashrate ?? 0, 108_750_000, accuracy: 1)
+        XCTAssertEqual(q.acceptedShares, 8)
+        q.parse("[2026-11-09T11:32:41Z INFO  miner_service::stratum] accepted (9/9) job 841627ac_100000000 (94 ms)")
+        XCTAssertEqual(q.acceptedShares, 9)
+        q.parse("[2026-11-09T11:32:42Z WARN  miner_service::stratum] rejected (1/10) job 841627ac: Invalid nonce")
+        XCTAssertEqual(q.rejectedShares, 1)
+        // An empty window doesn't record a zero hashrate.
+        q.parse("[2026-11-09T11:33:41Z INFO  miner_service::stratum] speed: 0.00 H/s | shares accepted 9 rejected 1")
+        XCTAssertEqual(q.displayHashrate ?? 0, 108_750_000, accuracy: 1)
+        q.parse("[2026-11-09T11:34:00Z ERROR miner_cli] pool rejected the login: Invalid wallet address (expected qz...)")
+        XCTAssertTrue(q.phase.contains("check your QTC address"))
+    }
+
+    func testJobAndArguments() {
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.wallets = ["QTC": "qzWallet"]
+        let job = s.job(for: MiningOption(engine: .quantus, coinTag: "QTC"))
+        XCTAssertEqual(job?.poolAddress, "veinpool.fr:3040")
+        XCTAssertEqual(job?.login, "qzWallet.m5max")
+        XCTAssertEqual(QuantusController.arguments(for: job!),
+                       ["pool", "--url", "veinpool.fr:3040", "--user", "qzWallet.m5max", "--pass", "x",
+                        "--gpu-devices", "1", "--cpu-workers", "0"])
+        XCTAssertEqual(MiningOption(engine: .quantus, coinTag: "QTC").engineAlgo, EngineAlgo(.quantus, .qpow))
+    }
+
+    func testMarketFromVeinPoolAndCoinGecko() throws {
+        let pools: [String: Any] = ["pools": [
+            ["id": "qubit1", "coin": ["symbol": "QTC", "algorithm": "QHash"], "networkStats": ["networkDifficulty": 1.0, "blockReward": 1.0]],
+            ["id": "qtc1", "coin": ["symbol": "QTC", "algorithm": "QPoW (Poseidon2)"],
+             "networkStats": ["networkDifficulty": 463023878945693.0, "blockReward": 0.30430123812]],
+        ]]
+        let price: [String: Any] = ["quantus": ["btc": 0.00078189, "btc_24h_vol": 16.2]]
+        let m = try XCTUnwrap(QuantusMarketParser.market(pools: pools, price: price))
+        XCTAssertEqual(m.tag, "QTC")
+        XCTAssertEqual(m.algorithm, "QPoW")
+        XCTAssertEqual(m.volumeBTC, 16.2)
+        // 111 MH/s: hashrate × reward / difficulty per second ≈ 0.0063 QTC/day.
+        let perDay = m.coinsPerSecond(hashrate: 111e6, useDayAverages: false) * 86_400
+        XCTAssertEqual(perDay, 111e6 * 0.30430123812 / 463023878945693.0 * 86_400, accuracy: 1e-9)
+        XCTAssertNil(QuantusMarketParser.market(pools: pools, price: nil))
+    }
+}

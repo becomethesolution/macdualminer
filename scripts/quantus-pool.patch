@@ -260,10 +260,10 @@ index 9a64ee0..0ecd461 100644
 +}
 diff --git a/crates/miner-service/src/stratum.rs b/crates/miner-service/src/stratum.rs
 new file mode 100644
-index 0000000..a89b48a
+index 0000000..5ba5aa4
 --- /dev/null
 +++ b/crates/miner-service/src/stratum.rs
-@@ -0,0 +1,372 @@
+@@ -0,0 +1,377 @@
 +//! Stratum (JSON over TCP) client for mining Quantus on a pool.
 +//!
 +//! Speaks the JSON-lines protocol Quantus pools such as VEIN Pool use:
@@ -438,8 +438,13 @@ index 0000000..a89b48a
 +            );
 +        }
 +
++        // Workers report hashes when a search ends (new job or share), so a 10 s window can be
++        // empty; keep the window open until it has hashes (or a full minute passed) to avoid
++        // zero/spike readings.
 +        let elapsed = window_start.elapsed();
-+        if elapsed >= Duration::from_secs(10) {
++        if elapsed >= Duration::from_secs(10)
++            && (window_hashes > 0 || elapsed >= Duration::from_secs(60))
++        {
 +            let rate = window_hashes as f64 / elapsed.as_secs_f64();
 +            log::info!(
 +                "speed: {} | shares accepted {} rejected {}",

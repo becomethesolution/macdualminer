@@ -32,6 +32,8 @@ enum AppPaths {
     static var kawpowDirectory: URL { enginesDirectory.appendingPathComponent("kawpow", isDirectory: true) }
     static var kawpowExecutable: URL { kawpowDirectory.appendingPathComponent("kawpow-metal") }
     static var ethminerExecutable: URL { enginesDirectory.appendingPathComponent("ethminer/ethminer-m1") }
+    /// The official Quantus miner (Apache-2.0) built with MacDualMiner's pool patch (scripts/quantus-pool.patch).
+    static var quantusExecutable: URL { enginesDirectory.appendingPathComponent("quantus/quantus-miner") }
     /// UselethMiner is closed-source freeware, so it isn't bundled: the app downloads the author's .pkg on
     /// request and installs it with Apple's installer. Its compiled code loads its libraries from this exact
     /// path and its hardened runtime ignores DYLD_* overrides, so it can only run from here
