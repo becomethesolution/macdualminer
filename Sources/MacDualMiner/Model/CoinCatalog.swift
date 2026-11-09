@@ -192,7 +192,7 @@ enum CoinCatalog {
                  walletHint: "ZEPH… address", note: nil, experimental: false, xmrigAlgo: "rx/0"),
         CoinSpec(tag: "SAL", name: "Salvium", algorithm: .randomX, engines: [.xmrig],
                  pools: [PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3100", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
-                 walletHint: "Salvium address", note: "Not on WhatToMine – network numbers from VEIN Pool, price from CoinGecko",
+                 walletHint: "SC1… address (Salvium Carrot address)", note: "Not on WhatToMine – network numbers from VEIN Pool, price from CoinGecko",
                  experimental: true, xmrigAlgo: "rx/0"),
         CoinSpec(tag: "QRL", name: "Quantum Resistant Ledger", algorithm: .randomX, engines: [.xmrig], pools: [],
                  walletHint: "Q… address", note: "Add a QRL pool under Coins & Wallets", experimental: false, xmrigAlgo: "rx/0"),
