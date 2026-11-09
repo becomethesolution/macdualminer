@@ -18,6 +18,8 @@ enum Algorithm: String, Codable, CaseIterable, Identifiable {
     /// Quantus (QTC) proof of work: Poseidon2 hashing. Not on WhatToMine; its market data comes from
     /// VEIN Pool's API and CoinGecko.
     case qpow = "QPoW"
+    /// XELIS (XEL). Raw value matches WhatToMine's algorithm name.
+    case xelisV3 = "Xelishashv3"
     var id: String { rawValue }
 
     /// The algorithm whose hashrate and power numbers apply.
@@ -54,7 +56,7 @@ struct EngineAlgo: Hashable, Codable {
 
 /// A mining program bundled with the app.
 enum EngineKind: String, Codable, CaseIterable, Identifiable {
-    case xmrig, kawpow, ethminer, useleth, quantus
+    case xmrig, kawpow, ethminer, useleth, quantus, xelis
     var id: String { rawValue }
 
     var displayName: String {
@@ -64,6 +66,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .ethminer: return "ethminer-m1"
         case .useleth: return "UselethMiner"
         case .quantus: return "quantus-miner"
+        case .xelis: return "xelis_miner"
         }
     }
 
@@ -73,6 +76,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .kawpow: return [.kawPow]
         case .ethminer, .useleth: return [.ethash]
         case .quantus: return [.qpow]
+        case .xelis: return [.xelisV3]
         }
     }
 
@@ -81,7 +85,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     /// Which parts of the chip the engine occupies while running.
     var devices: Set<Device> {
         switch self {
-        case .xmrig: return [.cpu]
+        case .xmrig, .xelis: return [.cpu]
         case .kawpow, .ethminer, .quantus: return [.gpu]
         case .useleth: return [.cpu, .gpu]
         }
@@ -95,7 +99,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     var devFeePercent: Double {
         switch self {
         case .xmrig, .useleth: return 1
-        case .kawpow, .ethminer, .quantus: return 0
+        case .kawpow, .ethminer, .quantus, .xelis: return 0
         }
     }
 
@@ -106,6 +110,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .ethminer: return "OpenCL"
         case .useleth: return "ARMv8 + Metal"
         case .quantus: return "Metal (wgpu)"
+        case .xelis: return "CPU (ARMv8)"
         }
     }
 
@@ -116,6 +121,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .ethminer: return AppPaths.ethminerExecutable
         case .useleth: return AppPaths.uselethExecutable
         case .quantus: return AppPaths.quantusExecutable
+        case .xelis: return AppPaths.xelisExecutable
         }
     }
 }
@@ -184,12 +190,22 @@ enum CoinCatalog {
         CoinSpec(tag: "ZEPH", name: "Zephyr", algorithm: .randomX, engines: [.xmrig],
                  pools: [PoolPreset(id: "kryptex", name: kryptex, address: "zeph.kryptex.network:7030", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}", acceptsKryptexAccount: true)],
                  walletHint: "ZEPH… address", note: nil, experimental: false, xmrigAlgo: "rx/0"),
+        CoinSpec(tag: "SAL", name: "Salvium", algorithm: .randomX, engines: [.xmrig],
+                 pools: [PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3100", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
+                 walletHint: "Salvium address", note: "Not on WhatToMine – network numbers from VEIN Pool, price from CoinGecko",
+                 experimental: true, xmrigAlgo: "rx/0"),
         CoinSpec(tag: "QRL", name: "Quantum Resistant Ledger", algorithm: .randomX, engines: [.xmrig], pools: [],
                  walletHint: "Q… address", note: "Add a QRL pool under Coins & Wallets", experimental: false, xmrigAlgo: "rx/0"),
         CoinSpec(tag: "EPIC", name: "Epic Cash", algorithm: .randomX, engines: [.xmrig], pools: [],
                  walletHint: "Pool login", note: "Add an Epic Cash RandomX pool under Coins & Wallets", experimental: true, xmrigAlgo: "rx/0"),
         CoinSpec(tag: "ETI", name: "Etica", algorithm: .randomX, engines: [.xmrig], pools: [],
                  walletHint: "0x… address", note: "Add an Etica pool under Coins & Wallets", experimental: true, xmrigAlgo: "rx/0"),
+
+        // MARK: CPU – XelisHash v3 via xelis_miner (MacDualMiner's pool patch)
+        CoinSpec(tag: "XEL", name: "XELIS", algorithm: .xelisV3, engines: [.xelis],
+                 pools: [PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3120", tls: false, feePercent: 1, userTemplate: "{wallet}")],
+                 walletHint: "xel:… address (XELIS wallet)", note: "Thin trading volume – the profit check may mark it low-liquidity",
+                 experimental: true, xmrigAlgo: nil),
 
         // MARK: CPU – GhostRider via XMRig
         CoinSpec(tag: "RTM", name: "Raptoreum", algorithm: .ghostRider, engines: [.xmrig], pools: [],
@@ -238,7 +254,6 @@ enum CoinCatalog {
         UnsupportedCoin(tag: "ERG", algorithmName: "Autolykos", reason: "Only MacMiner (closed GUI app) mines Autolykos on Macs"),
         UnsupportedCoin(tag: "ETC", algorithmName: "Etchash", reason: "ethminer-m1 and UselethMiner only do Ethash, not Etchash"),
         UnsupportedCoin(tag: "MEWC", algorithmName: "MeowPow", reason: "MeowPow is a KawPow variant kawpow-metal doesn't implement"),
-        UnsupportedCoin(tag: "XEL", algorithmName: "XelisHash", reason: "No Apple Silicon build of a Xelis miner yet"),
         UnsupportedCoin(tag: "VRSC", algorithmName: "VerusHash", reason: "No Apple Silicon build of a Verus miner yet"),
         UnsupportedCoin(tag: "XDAG", algorithmName: "RandomX", reason: "XDAG needs a special XMRig fork"),
     ]

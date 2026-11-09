@@ -451,6 +451,7 @@ private struct EngineSettings: View {
         case .ethminer: return "Open source (GPL-3) · no fee · OpenCL"
         case .useleth: return "Closed source freeware · 1% dev fee · no TLS"
         case .quantus: return "Open source (Apache-2.0) · no fee · pool support added by MacDualMiner"
+        case .xelis: return "Open source (BSD-3) · no fee · pool support added by MacDualMiner"
         }
     }
 }

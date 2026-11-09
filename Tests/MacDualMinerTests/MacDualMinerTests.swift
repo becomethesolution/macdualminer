@@ -479,13 +479,60 @@ final class QuantusTests: XCTestCase {
              "networkStats": ["networkDifficulty": 463023878945693.0, "blockReward": 0.30430123812]],
         ]]
         let price: [String: Any] = ["quantus": ["btc": 0.00078189, "btc_24h_vol": 16.2]]
-        let m = try XCTUnwrap(QuantusMarketParser.market(pools: pools, price: price))
+        let m = try XCTUnwrap(PoolMarketParser.markets(pools: pools, price: price)["QTC|QPoW"])
         XCTAssertEqual(m.tag, "QTC")
         XCTAssertEqual(m.algorithm, "QPoW")
         XCTAssertEqual(m.volumeBTC, 16.2)
         // 111 MH/s: hashrate × reward / difficulty per second ≈ 0.0063 QTC/day.
         let perDay = m.coinsPerSecond(hashrate: 111e6, useDayAverages: false) * 86_400
         XCTAssertEqual(perDay, 111e6 * 0.30430123812 / 463023878945693.0 * 86_400, accuracy: 1e-9)
-        XCTAssertNil(QuantusMarketParser.market(pools: pools, price: nil))
+        XCTAssertTrue(PoolMarketParser.markets(pools: pools, price: nil).isEmpty)
+    }
+}
+
+final class XelisAndSalviumTests: XCTestCase {
+    @MainActor func testXelisParsesSpeedAndShares() {
+        let x = XelisController()
+        x.parse("[2026-11-09] (06:38:18.140) INFO            xelis_miner::stratum > Logged in to the pool")
+        XCTAssertEqual(x.phase, "Logged in – waiting for work")
+        x.parse("[2026-11-09] (06:38:28.024) INFO            xelis_miner::stratum > speed: 9.20 KH/s | shares accepted 3 rejected 0")
+        XCTAssertEqual(x.displayHashrate ?? 0, 9_200, accuracy: 0.1)
+        XCTAssertEqual(x.acceptedShares, 3)
+        x.parse("[2026-11-09] (06:38:28.399) INFO            xelis_miner::stratum > accepted (4/4) job 9459ac77 (98 ms)")
+        XCTAssertEqual(x.acceptedShares, 4)
+        x.parse("[2026-11-09] (06:40:00.000) ERROR           xelis_miner::stratum > pool rejected the login: Invalid Xelis address (expected xel:…)")
+        XCTAssertTrue(x.phase.contains("check your XEL address"))
+    }
+
+    func testXelisJobAndArguments() {
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.wallets = ["XEL": "xel:abc"]
+        let job = s.job(for: MiningOption(engine: .xelis, coinTag: "XEL"))
+        XCTAssertEqual(job?.poolAddress, "veinpool.fr:3120")
+        XCTAssertEqual(job?.login, "xel:abc")
+        XCTAssertEqual(XelisController.arguments(for: job!, threads: 18),
+                       ["--pool-url", "veinpool.fr:3120", "--pool-user", "xel:abc", "--pool-pass", "x", "--worker", "m5max",
+                        "--num-threads", "18", "--disable-interactive-mode", "--disable-ascii-art", "--disable-file-logging", "--disable-log-color"])
+        XCTAssertEqual(MiningOption(engine: .xelis, coinTag: "XEL").engineAlgo, EngineAlgo(.xelis, .xelisV3))
+        XCTAssertFalse(CoinCatalog.unsupported.contains { $0.tag == "XEL" })
+    }
+
+    func testSalviumUsesXMRigOnVeinWithPoolMarketData() throws {
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.wallets = ["SAL": "SaLvWallet"]
+        let job = s.job(for: MiningOption(engine: .xmrig, coinTag: "SAL"))
+        XCTAssertEqual(job?.poolAddress, "veinpool.fr:3100")
+        XCTAssertEqual(job?.login, "SaLvWallet.m5max")
+        XCTAssertEqual(CoinCatalog.coin("SAL")?.xmrigAlgo, "rx/0")
+        let pools: [String: Any] = ["pools": [
+            ["id": "sal1", "coin": ["symbol": "SAL", "algorithm": "RandomX"],
+             "networkStats": ["networkDifficulty": 135132363.0, "blockReward": 73.16451546]],
+        ]]
+        let price: [String: Any] = ["salvium": ["btc": 9.432e-09, "btc_24h_vol": 0.509]]
+        let m = try XCTUnwrap(PoolMarketParser.markets(pools: pools, price: price)["SAL|RandomX"])
+        XCTAssertEqual(m.coinsPerSecond(hashrate: 8_430, useDayAverages: false) * 86_400,
+                       8_430 * 73.16451546 / 135132363.0 * 86_400, accuracy: 1e-9)
     }
 }

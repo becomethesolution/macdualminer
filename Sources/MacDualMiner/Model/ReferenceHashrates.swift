@@ -22,6 +22,8 @@ enum ReferenceHashrates {
                           note: "KawPow 14.42 MH/s measured with MacMiner; kawpow-metal not yet tested", source: "https://cryptominingonmacs.com/viewtopic.php?t=169"),
         ReferenceHashrate(chip: "Apple M5 Max", engine: .quantus, hashrate: 108_000_000, gpuHashrate: nil,
                           note: "quantus-miner 4.2.1, GPU only, VEIN Pool (307/307 shares accepted)", source: "https://cryptominingonmacs.com/viewtopic.php?t=172"),
+        ReferenceHashrate(chip: "Apple M5 Max", engine: .xelis, hashrate: 8_900, gpuHashrate: nil,
+                          note: "xelis_miner 1.25, 18 threads, VEIN Pool (15/15 shares accepted)", source: "https://cryptominingonmacs.com/viewtopic.php?t=172"),
 
         // 2024 MacBook Pro 16" M4 Max, 16-CPU / 40-GPU – t=164
         ReferenceHashrate(chip: "Apple M4 Max", engine: .xmrig, hashrate: 8_390, gpuHashrate: nil,

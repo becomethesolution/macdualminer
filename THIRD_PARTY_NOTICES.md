@@ -26,6 +26,12 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 - License: Apache License 2.0. The bundled copy of the license is in `Contents/Resources/licenses/quantus-miner-LICENSE.txt`.
 - Built from source at the commit pinned in `scripts/build-app.sh`, with MacDualMiner's changes in `scripts/quantus-pool.patch`: a `pool` command that mines on stratum pools (subscribe/authorize, pool jobs, extranonce-prefixed nonce ranges, share submission) and quieter logs with speed and share counts. The upstream miner only connects to a local Quantus node.
 
+## xelis_miner
+
+- Project: https://github.com/xelis-project/xelis-blockchain, the official XELIS miner
+- License: BSD 3-Clause. The bundled copy of the license is in `Contents/Resources/licenses/xelis_miner-LICENSE.txt`.
+- Built from source at the commit pinned in `scripts/build-app.sh`, with MacDualMiner's changes in `scripts/xelis-pool.patch`: `--pool-url`, `--pool-user` and `--pool-pass` options that mine on pools using the XELIS Stratum Protocol, and speed and share log lines. The upstream miner only connects to a XELIS node.
+
 ## UselethMiner (not bundled)
 
 - Project: https://github.com/Chainfire/UselethMiner, closed-source freeware by Chainfire with a 1% dev fee
@@ -33,7 +39,7 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 
 ## Data sources used at runtime
 
-- Profit check: WhatToMine (network hashrate, block reward, BTC exchange rate and volume per coin); for Quantus, VEIN Pool's public API (network difficulty and block reward) and CoinGecko (QTC price and volume)
+- Profit check: WhatToMine (network hashrate, block reward, BTC exchange rate and volume per coin); for Quantus and Salvium, VEIN Pool's public API (network difficulty and block reward) and CoinGecko (price and volume)
 - Prices: CoinGecko, Coinpaprika
 - Reference hashrates: cryptominingonmacs.com
 - Monero network: SupportXMR public API, Monero node JSON-RPC

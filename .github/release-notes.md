@@ -1,5 +1,10 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.4
+
+- **XELIS (XEL) on the CPU.** MacDualMiner now bundles the official [XELIS miner](https://github.com/xelis-project/xelis-blockchain). Like the Quantus miner, it only worked with your own node, so MacDualMiner adds pool mining to it ([the patch](https://github.com/becomethesolution/macdualminer/blob/main/scripts/xelis-pool.patch)) and mines on VEIN Pool. On an M5 Max it does about 9 KH/s on 18 cores, and VEIN accepted all 15 of 15 test shares. Right now XELIS earns less than Monero on the same CPU and trades thinly, so Profit Check will usually keep Monero; pick XELIS yourself if you want it. You need a XELIS wallet address (`xel:…`). Beta.
+- **Salvium (SAL) on the CPU** through XMRig on VEIN Pool. Salvium isn't on WhatToMine, so Profit Check uses VEIN Pool's network numbers and the CoinGecko price, the same way as Quantus. Beta.
+
 ## What's new in 0.5.3
 
 - **Quantus (QTC) on the GPU.** MacDualMiner now bundles the official [Quantus miner](https://github.com/Quantus-Network/quantus-miner), which mines on the GPU through Metal. The official miner only worked with your own Quantus node, so MacDualMiner adds pool mining to it ([the patch](https://github.com/becomethesolution/macdualminer/blob/main/scripts/quantus-pool.patch)) and mines on VEIN Pool. On an M5 Max it does about 108 MH/s with the GPU alone, and VEIN accepted all 307 of 307 test shares. Profit Check ranks Quantus with live network numbers from VEIN Pool and the price from CoinGecko (Quantus isn't on WhatToMine). You need a Quantus wallet (`qz…` address, from the Quantus app). Payouts start at 0.01 QTC, and VEIN is a small pool, so they can be days apart. Marked beta while more Macs try it.

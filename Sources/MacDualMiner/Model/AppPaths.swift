@@ -34,6 +34,8 @@ enum AppPaths {
     static var ethminerExecutable: URL { enginesDirectory.appendingPathComponent("ethminer/ethminer-m1") }
     /// The official Quantus miner (Apache-2.0) built with MacDualMiner's pool patch (scripts/quantus-pool.patch).
     static var quantusExecutable: URL { enginesDirectory.appendingPathComponent("quantus/quantus-miner") }
+    /// The official XELIS miner (BSD-3) built with MacDualMiner's pool patch (scripts/xelis-pool.patch).
+    static var xelisExecutable: URL { enginesDirectory.appendingPathComponent("xelis/xelis_miner") }
     /// UselethMiner is closed-source freeware, so it isn't bundled: the app downloads the author's .pkg on
     /// request and installs it with Apple's installer. Its compiled code loads its libraries from this exact
     /// path and its hardened runtime ignores DYLD_* overrides, so it can only run from here

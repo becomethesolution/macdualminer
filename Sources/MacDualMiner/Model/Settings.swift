@@ -312,6 +312,7 @@ struct MinerSettings: Codable, Equatable {
         case .ethminer: return gpuEnabled && ethminerEnabled
         case .useleth: return cpuEnabled && gpuEnabled && uselethEnabled
         case .quantus: return gpuEnabled
+        case .xelis: return cpuEnabled
         }
     }
 }

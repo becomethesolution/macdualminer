@@ -6,10 +6,11 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
 
 | Engine | Part of the chip | Algorithm | Coins in the profit check | How it ships |
 |---|---|---|---|---|
-| [XMRig](https://github.com/xmrig/xmrig) | CPU | RandomX, GhostRider | Monero, Tari, Zephyr, QRL, Epic Cash, Etica, Raptoreum | Bundled (official release, SHA-256 verified) |
+| [XMRig](https://github.com/xmrig/xmrig) | CPU | RandomX, GhostRider | Monero, Tari, Zephyr, Salvium, QRL, Epic Cash, Etica, Raptoreum | Bundled (official release, SHA-256 verified) |
 | [kawpow-metal](https://github.com/imperatormk/kawpow-metal) | GPU (Metal) | KawPow | Ravencoin, Quai, Neoxa, Neurai, Kerrigan | Bundled (built from a pinned commit) |
 | [ethminer-m1](https://github.com/gyf304/ethminer-m1) | GPU (OpenCL) | Ethash | EthereumPoW, OctaSpace, QuarkChain | Bundled (release binary, pinned SHA-256) |
 | [quantus-miner](https://github.com/Quantus-Network/quantus-miner) | GPU (Metal via wgpu) | QPoW | Quantus | Bundled (built from a pinned commit with MacDualMiner's pool patch) |
+| [xelis_miner](https://github.com/xelis-project/xelis-blockchain) | CPU | XelisHash v3 | XELIS | Bundled (built from a pinned commit with MacDualMiner's pool patch) |
 | [UselethMiner](https://github.com/Chainfire/UselethMiner) | CPU + GPU | Ethash | EthereumPoW | Optional in-app download (closed source, 1% fee) |
 
 Engine choices and reference hashrates come from the Mac tests on [cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=135). On the M5 Max those tests measured XMRig at 9.0 kH/s, ethminer-m1 at 41.6 MH/s and KawPow at 14.4 MH/s ([t=169](https://cryptominingonmacs.com/viewtopic.php?t=169)).
@@ -144,7 +145,8 @@ The build script:
 3. Clones **kawpow-metal** at a pinned commit and applies `scripts/patch_kawpow.py`. The patch lets it find its shader and cache files from inside an app bundle and makes its output line-buffered. It then builds it.
 4. Downloads **ethminer-m1** and checks it against a pinned SHA-256.
 5. Clones the official **quantus-miner** at a pinned commit, applies `scripts/quantus-pool.patch` (adds pool mining) and builds it with Cargo. This step needs Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y`.
-6. Assembles `MacDualMiner.app` with the engines in `Contents/Resources/engines/`, ad-hoc code-signs it, and zips it.
+6. Builds the official **xelis_miner** the same way, with `scripts/xelis-pool.patch` (adds pool mining).
+7. Assembles `MacDualMiner.app` with the engines in `Contents/Resources/engines/`, ad-hoc code-signs it, and zips it.
 
 Override the pinned versions with environment variables, e.g. `XMRIG_VERSION=6.26.0 KAWPOW_COMMIT=<sha> scripts/build-app.sh`.
 
@@ -206,13 +208,14 @@ Sources/MacDualMiner/
   MiningCoordinator.swift    Start/stop, auto-switching, pause rules, benchmarks, power allocation, earnings
   Model/CoinCatalog.swift    Coins per algorithm, engines, pool presets
   Model/ReferenceHashrates   cryptominingonmacs.com results per chip
-  Engines/                   MinerProcess (runner + GPU duty cycle), XMRig, kawpow, ethminer, UselethMiner, Quantus, installer
+  Engines/                   MinerProcess (runner + GPU duty cycle), XMRig, kawpow, ethminer, UselethMiner, Quantus, XELIS, installer
   Earnings/                  Earnings maths, WhatToMine data, profit planner
   System/                    SMC power sensor, battery, thermal, idle time
   Views/                     Dashboard, Profit Check, Earnings, Logs, Settings, menu bar
 scripts/build-app.sh         Fetch + verify + build engines, assemble .app
 scripts/patch_kawpow.py      Makes kawpow-metal bundle-friendly
 scripts/quantus-pool.patch   Adds pool (stratum) mining to the official Quantus miner
+scripts/xelis-pool.patch     Adds pool (XELIS stratum) mining to the official XELIS miner
 scripts/release.sh           build on this Mac, save to ~/Desktop/BUILDZ/MacDualMiner Builds, publish the GitHub release
 ```
 
