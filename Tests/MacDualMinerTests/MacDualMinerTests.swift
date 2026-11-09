@@ -202,7 +202,7 @@ final class ProfitTests: XCTestCase {
         XCTAssertEqual(xna?.poolAddress, "xna.kryptex.network:7024")
         XCTAssertEqual(xna?.login, "Nwallet/m5max")
         let neox = s.job(for: MiningOption(engine: .kawpow, coinTag: "NEOX"))
-        XCTAssertEqual(neox?.poolAddress, "neox.2miners.com:4040")
+        XCTAssertEqual(neox?.poolAddress, "veinpool.fr:3160")
         XCTAssertEqual(neox?.login, "Gwallet.m5max")
         XCTAssertEqual(s.job(for: MiningOption(engine: .ethminer, coinTag: "OCTA"))?.poolAddress, "octa.kryptex.network:7032")
         XCTAssertEqual(CoinCatalog.coin("RVN")?.pools.map(\.id), ["2miners", "kryptex"])

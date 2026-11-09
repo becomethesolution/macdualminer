@@ -200,7 +200,7 @@ enum CoinCatalog {
                  pools: [PoolPreset(id: "kryptex", name: kryptex, address: "quai-kawpow.kryptex.network:7043", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}", acceptsKryptexAccount: true)],
                  walletHint: "0x… Quai address", note: "Kryptex can't auto-convert QUAI payouts", experimental: true, xmrigAlgo: nil),
         CoinSpec(tag: "NEOX", name: "Neoxa", algorithm: .kawPow, engines: [.kawpow],
-                 pools: [PoolPreset(id: "2miners", name: "2Miners", address: "neox.2miners.com:4040", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
+                 pools: [PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3160", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
                  walletHint: "G… address", note: nil, experimental: false, xmrigAlgo: nil),
         CoinSpec(tag: "XNA", name: "Neurai", algorithm: .kawPow, engines: [.kawpow],
                  pools: [PoolPreset(id: "kryptex", name: kryptex, address: "xna.kryptex.network:7024", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}")],
