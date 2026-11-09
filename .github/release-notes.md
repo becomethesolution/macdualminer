@@ -1,5 +1,10 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.5
+
+- **Get paid in Dogecoin (or another coin) for GPU mining.** Quantus and EthereumPoW can now go through unMineable, the same way Monero already could: your GPU mines the same coin and unMineable pays you in the coin you pick (Dogecoin, Litecoin, Bitcoin and more), to a wallet such as Trust Wallet. No Quantus or EthereumPoW wallet needed. Turn it on in **Settings › Coins & Wallets › Get paid in another coin**. MacDualMiner's Quantus miner now also speaks unMineable's login-style protocol, detected automatically.
+- **XELIS through Kryptex.** XELIS can now mine on Kryptex with your Kryptex username, so it can be auto-converted to Bitcoin instead of needing a XELIS wallet.
+
 ## What's new in 0.5.4
 
 - **XELIS (XEL) on the CPU.** MacDualMiner now bundles the official [XELIS miner](https://github.com/xelis-project/xelis-blockchain). Like the Quantus miner, it only worked with your own node, so MacDualMiner adds pool mining to it ([the patch](https://github.com/becomethesolution/macdualminer/blob/main/scripts/xelis-pool.patch)) and mines on VEIN Pool. On an M5 Max it does about 9 KH/s on 18 cores, and VEIN accepted all 15 of 15 test shares. Right now XELIS earns less than Monero on the same CPU and trades thinly, so Profit Check will usually keep Monero; pick XELIS yourself if you want it. You need a XELIS wallet address (`xel:…`). Beta.

@@ -260,10 +260,10 @@ index 9a64ee0..0ecd461 100644
 +}
 diff --git a/crates/miner-service/src/stratum.rs b/crates/miner-service/src/stratum.rs
 new file mode 100644
-index 0000000..5ba5aa4
+index 0000000..bc00c0a
 --- /dev/null
 +++ b/crates/miner-service/src/stratum.rs
-@@ -0,0 +1,377 @@
+@@ -0,0 +1,431 @@
 +//! Stratum (JSON over TCP) client for mining Quantus on a pool.
 +//!
 +//! Speaks the JSON-lines protocol Quantus pools such as VEIN Pool use:
@@ -273,6 +273,10 @@ index 0000000..5ba5aa4
 +//!   `{"method":"job","params":{"clean_jobs":true,"job":{"job_id":"…","mining_hash":"<32-byte hex>",
 +//!   "difficulty":4000000000,"target":"<64-byte hex>","extranonce":"<hex>"}}}`
 +//! - miner → pool `mining.submit` with `{"job_id":"…","nonce":"<64-byte big-endian hex>"}`
++//!
++//! Pools that answer `mining.subscribe` with "unsupported method" (unMineable) are spoken to in the
++//! login style instead: `login` `{login, pass, agent}` → `{id, job}`, the same `job` notifications, and
++//! `submit` `{id, job_id, nonce}`. This is detected automatically.
 +//!
 +//! The extranonce is the leading big-endian bytes of every nonce this connection
 +//! may use, so workers search only inside that slice. Each share found restarts
@@ -393,6 +397,9 @@ index 0000000..5ba5aa4
 +    .await?;
 +
 +    let mut next_id: u64 = 3;
++    // Login-style pools (unMineable): set when subscribe is "unsupported"; holds the session id.
++    let mut login_mode = false;
++    let mut session_id: Option<String> = None;
 +    let mut pending: HashMap<u64, (String, Instant)> = HashMap::new();
 +    let mut current: Option<PoolJob> = None;
 +    let mut internal_job_id: u64 = 0;
@@ -422,12 +429,14 @@ index 0000000..5ba5aa4
 +                let id = next_id;
 +                next_id += 1;
 +                pending.insert(id, (job.job_id.clone(), Instant::now()));
-+                send(
-+                    &mut writer,
-+                    &json!({"id": id, "method": "mining.submit",
-+                            "params": {"job_id": job.job_id, "nonce": nonce_hex}}),
-+                )
-+                .await?;
++                let msg = if login_mode {
++                    json!({"id": id, "jsonrpc": "2.0", "method": "submit",
++                           "params": {"id": session_id, "job_id": job.job_id, "nonce": nonce_hex}})
++                } else {
++                    json!({"id": id, "method": "mining.submit",
++                           "params": {"job_id": job.job_id, "nonce": nonce_hex}})
++                };
++                send(&mut writer, &msg).await?;
 +                log::debug!("Submitted share for job {}", job.job_id);
 +            }
 +            // Keep mining the same job for the next share.
@@ -476,6 +485,30 @@ index 0000000..5ba5aa4
 +                    Ok(v) => v,
 +                    Err(_) => { log::warn!("Unreadable pool message: {}", truncate(line)); continue; }
 +                };
++                // Login-style pools: switch on the first "unsupported method" answer, then log in.
++                if !login_mode && is_unsupported(&msg) && msg.get("id").and_then(Value::as_u64) == Some(1) {
++                    login_mode = true;
++                    log::info!("Pool uses login-style stratum");
++                    let agent = format!("quantus-miner/{} (MacDualMiner)", env!("CARGO_PKG_VERSION"));
++                    send(&mut writer, &json!({"id": LOGIN_ID, "jsonrpc": "2.0", "method": "login",
++                                              "params": {"login": config.user, "pass": config.pass, "agent": agent}})).await?;
++                    continue;
++                }
++                if login_mode && is_unsupported(&msg) {
++                    continue; // the classic authorize we sent before we knew
++                }
++                if login_mode && msg.get("id").and_then(Value::as_u64) == Some(LOGIN_ID) {
++                    if let Some(error) = msg.get("error").filter(|e| !e.is_null()) {
++                        let reason = error.get("message").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| error.to_string());
++                        return Err(PoolLoginRejected(reason).into());
++                    }
++                    let result = msg.get("result").cloned().unwrap_or(Value::Null);
++                    session_id = result.get("id").and_then(Value::as_str).map(str::to_string);
++                    log::info!("✅ Logged in to the pool");
++                    let job_msg = json!({"method": "job", "params": {"job": result.get("job").cloned().unwrap_or(Value::Null)}});
++                    handle_message(&job_msg, &mut current, &mut internal_job_id, &mut pending, stats, worker_pool)?;
++                    continue;
++                }
 +                handle_message(&msg, &mut current, &mut internal_job_id, &mut pending, stats, worker_pool)?;
 +            }
 +            _ = tokio::time::sleep(Duration::from_millis(5)) => {}
@@ -561,6 +594,15 @@ index 0000000..5ba5aa4
 +    Ok(())
 +}
 +
++/// Request id used for the login-style `login` call (never reused for shares).
++const LOGIN_ID: u64 = 1_000_000_000;
++
++fn is_unsupported(msg: &Value) -> bool {
++    let Some(error) = msg.get("error").filter(|e| !e.is_null()) else { return false };
++    error.get("code").and_then(Value::as_i64) == Some(-32601)
++        || error.get("message").and_then(Value::as_str).map(|m| m.to_ascii_lowercase().contains("unsupported")).unwrap_or(false)
++}
++
 +fn parse_job(params: Option<&Value>) -> Option<PoolJob> {
 +    let params = params?;
 +    let job = params.get("job").unwrap_or(params);
@@ -627,6 +669,18 @@ index 0000000..5ba5aa4
 +        // The pool's target is MAX / difficulty, the same rule JobContext uses.
 +        let ctx = pow_core::JobContext::new(job.header, job.difficulty);
 +        assert!(hex::encode(ctx.target.to_big_endian()).starts_with("0000000112e0be826d694b2e"));
++    }
++
++    #[test]
++    fn parses_unmineable_login_job_and_detects_unsupported() {
++        let login: Value = serde_json::from_str(r#"{"id":1,"error":null,"result":{"id":"68e28ad3","job":{"difficulty":18253611008,"extranonce":"1619a601000000003f96","job_id":"e91979a9_18253611008","mining_hash":"466917b683dbf0ea16edfdfd0cf2873aefe560f5ee272120cf47722610d1b315","target":"000000003c3c"}}}"#).unwrap();
++        let job = parse_job(login.get("result")).unwrap();
++        assert_eq!(job.prefix.len(), 10);
++        assert_eq!(job.difficulty, U512::from(18_253_611_008u64));
++        let unsupported: Value = serde_json::from_str(r#"{"id":1,"error":{"code":-32601,"message":"Unsupported Quantus method"},"result":null}"#).unwrap();
++        assert!(is_unsupported(&unsupported));
++        let invalid: Value = serde_json::from_str(r#"{"id":3,"error":{"code":-1,"message":"Invalid share"},"result":null}"#).unwrap();
++        assert!(!is_unsupported(&invalid));
 +    }
 +
 +    #[test]

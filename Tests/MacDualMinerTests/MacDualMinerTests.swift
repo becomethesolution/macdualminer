@@ -536,3 +536,29 @@ final class XelisAndSalviumTests: XCTestCase {
                        8_430 * 73.16451546 / 135132363.0 * 86_400, accuracy: 1e-9)
     }
 }
+
+final class PayoutRouteTests: XCTestCase {
+    func testQuantusAndEthereumPoWThroughUnmineablePayInDoge() {
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.unmineablePayoutCoin = "DOGE"
+        s.unmineableAddress = "D8testDogeAddress000000000000000000"
+        s.poolChoice = ["QTC": "unmineable", "ETHW": "unmineable"]
+        let qtc = s.job(for: MiningOption(engine: .quantus, coinTag: "QTC"))
+        XCTAssertEqual(qtc?.poolAddress, "quantus.unmineable.com:3333")
+        XCTAssertEqual(qtc?.login, "DOGE:D8testDogeAddress000000000000000000.m5max")
+        let ethw = s.job(for: MiningOption(engine: .ethminer, coinTag: "ETHW"))
+        XCTAssertEqual(ethw?.poolAddress, "ethash.unmineable.com:3333")
+        XCTAssertEqual(ethw?.login, "DOGE:D8testDogeAddress000000000000000000.m5max")
+    }
+
+    func testXelisOnKryptexUsesTheKryptexAccount() {
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.kryptexAccount = "vincent"
+        s.poolChoice = ["XEL": "kryptex"]
+        let job = s.job(for: MiningOption(engine: .xelis, coinTag: "XEL"))
+        XCTAssertEqual(job?.poolAddress, "xel.kryptex.network:7019")
+        XCTAssertEqual(job?.login, "vincent/m5max")
+    }
+}

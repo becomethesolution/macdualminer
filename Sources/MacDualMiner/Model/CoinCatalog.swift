@@ -203,7 +203,10 @@ enum CoinCatalog {
 
         // MARK: CPU – XelisHash v3 via xelis_miner (MacDualMiner's pool patch)
         CoinSpec(tag: "XEL", name: "XELIS", algorithm: .xelisV3, engines: [.xelis],
-                 pools: [PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3120", tls: false, feePercent: 1, userTemplate: "{wallet}")],
+                 pools: [
+                    PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3120", tls: false, feePercent: 1, userTemplate: "{wallet}"),
+                    PoolPreset(id: "kryptex", name: kryptex, address: "xel.kryptex.network:7019", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}", acceptsKryptexAccount: true),
+                 ],
                  walletHint: "xel:… address (XELIS wallet)", note: "Thin trading volume – the profit check may mark it low-liquidity",
                  experimental: true, xmrigAlgo: nil),
 
@@ -233,14 +236,20 @@ enum CoinCatalog {
 
         // MARK: GPU – QPoW via quantus-miner (MacDualMiner's pool patch)
         CoinSpec(tag: "QTC", name: "Quantus", algorithm: .qpow, engines: [.quantus],
-                 pools: [PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3040", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
+                 pools: [
+                    PoolPreset(id: "veinpool", name: "VEIN Pool", address: "veinpool.fr:3040", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
+                    PoolPreset(id: "unmineable", name: "unMineable (paid in another coin)", address: "quantus.unmineable.com:3333", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}", paysViaUnmineable: true),
+                 ],
                  walletHint: "qz… address (Quantus wallet app)",
                  note: "Pays out from 0.01 QTC. VEIN is a small pool, so payouts can be days apart",
                  experimental: true, xmrigAlgo: nil),
 
         // MARK: GPU / CPU+GPU – Ethash via ethminer-m1 or UselethMiner
         CoinSpec(tag: "ETHW", name: "EthereumPoW", algorithm: .ethash, engines: [.ethminer, .useleth],
-                 pools: [PoolPreset(id: "kryptex", name: kryptex, address: "ethw.kryptex.network:7034", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}", acceptsKryptexAccount: true)],
+                 pools: [
+                    PoolPreset(id: "kryptex", name: kryptex, address: "ethw.kryptex.network:7034", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}", acceptsKryptexAccount: true),
+                    PoolPreset(id: "unmineable", name: "unMineable (paid in another coin)", address: "ethash.unmineable.com:3333", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}", paysViaUnmineable: true),
+                 ],
                  walletHint: "0x… address", note: nil, experimental: false, xmrigAlgo: nil),
         CoinSpec(tag: "OCTA", name: "OctaSpace", algorithm: .ethash, engines: [.ethminer],
                  pools: [PoolPreset(id: "kryptex", name: kryptex, address: "octa.kryptex.network:7032", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}")],

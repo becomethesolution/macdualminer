@@ -205,9 +205,13 @@ private struct PayoutSettings: View {
 
     var body: some View {
         @Bindable var store = coordinator.store
-        let viaUnmineable = Binding<Bool>(
-            get: { store.settings.poolChoice["XMR"] == "unmineable" },
-            set: { on in store.settings.poolChoice["XMR"] = on ? "unmineable" : nil })
+        // Every coin with an unMineable preset gets its own switch (Monero on the CPU; Quantus and
+        // EthereumPoW on the GPU).
+        let unmineableCoins = CoinCatalog.coins.filter { $0.pools.contains { $0.paysViaUnmineable } }
+        let viaUnmineable: (String) -> Binding<Bool> = { tag in
+            Binding<Bool>(get: { store.settings.poolChoice[tag] == "unmineable" },
+                          set: { on in store.settings.poolChoice[tag] = on ? "unmineable" : nil })
+        }
         Form {
             Section("Worker") {
                 TextField("Worker name", text: $store.settings.workerName, prompt: Text(HardwareInfo.current.defaultWorkerName))
@@ -220,9 +224,11 @@ private struct PayoutSettings: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Get paid in another coin (unMineable)") {
-                Toggle("Mine Monero through unMineable", isOn: viaUnmineable)
+                ForEach(unmineableCoins) { coin in
+                    Toggle("Mine \(coin.name) through unMineable", isOn: viaUnmineable(coin.tag))
+                }
                 UnmineablePayoutFields()
-                Text("Your Mac still mines Monero on the CPU; unMineable converts it and pays the coin you pick to this address once your balance passes its minimum for that coin. No Monero wallet needed. Earnings are the same as mining Monero, less unMineable's fee of about 1%.")
+                Text("Your Mac still mines the same coin; unMineable converts it and pays the coin you pick to this address once your balance passes its minimum for that coin. No wallet for the mined coin needed. Earnings are the same as mining it directly, less unMineable's fee of about 1%.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
