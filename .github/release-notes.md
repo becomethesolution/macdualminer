@@ -1,5 +1,12 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.6
+
+Fixes from a 30-minute CPU + GPU test on an M5 Max MacBook Pro:
+
+- **No more restarting every two minutes when the Mac runs hot.** With "Pause under heavy thermal pressure" on, the miners stopped the moment macOS reported Heavy thermal pressure and started again as soon as it dropped back a step, so a hot laptop cycled about every 2 minutes and Ravencoin never got past its DAG to send a share. Now Heavy has to last 20 seconds before mining pauses, mining resumes only after 3 minutes below Heavy, and both are shown in the switch log.
+- **"Mac power now" no longer freezes.** After the miners stopped it could stay on the last mining figure (150 W) for minutes. A battery-controller reading that hasn't changed at all for 20 seconds is now treated as stale and the SMC reading is used instead, and with no fresh reading the figure is cleared rather than left frozen.
+
 ## What's new in 0.5.5
 
 - **Get paid in Dogecoin (or another coin) for GPU mining.** Quantus and EthereumPoW can now go through unMineable, the same way Monero already could: your GPU mines the same coin and unMineable pays you in the coin you pick (Dogecoin, Litecoin, Bitcoin and more), to a wallet such as Trust Wallet. No Quantus or EthereumPoW wallet needed. Turn it on in **Settings › Coins & Wallets › Get paid in another coin**. MacDualMiner's Quantus miner now also speaks unMineable's login-style protocol, detected automatically.

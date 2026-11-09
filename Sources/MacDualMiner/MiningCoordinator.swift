@@ -52,6 +52,12 @@ final class MiningCoordinator {
     @ObservationIgnored private var sleepActivity: NSObjectProtocol?
     @ObservationIgnored private var lastLiveRecord: [EngineAlgo: Date] = [:]
     @ObservationIgnored private var lastPowerRecord: [EngineAlgo: Date] = [:]
+    /// Thermal pause with hysteresis. 0.5.5 stopped the miners the moment pressure touched Heavy and restarted
+    /// them as soon as it fell back a step, so a hot laptop cycled every ~2 minutes (Ravencoin never got past
+    /// its DAG). Now Heavy must last 20 s to pause, and mining resumes only after 3 minutes below Heavy.
+    @ObservationIgnored private var heavySince: Date?
+    @ObservationIgnored private var coolSince: Date?
+    private(set) var thermalPaused = false
 
     var settings: MinerSettings { store.settings }
     var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth, quantus, xelis] }
@@ -419,8 +425,34 @@ final class MiningCoordinator {
         if switchLog.count > 50 { switchLog.removeLast(switchLog.count - 50) }
     }
 
+    private func updateThermalPause() {
+        guard settings.pauseOnThermalPressure, wantsMining else {
+            thermalPaused = false; heavySince = nil; coolSince = nil; return
+        }
+        let now = Date()
+        if system.thermalLevel >= .heavy {
+            coolSince = nil
+            if heavySince == nil { heavySince = now }
+            if !thermalPaused, now.timeIntervalSince(heavySince!) >= 20 {
+                thermalPaused = true
+                log("Paused – thermal pressure \(system.thermalLabel.lowercased()); resumes after 3 min below Heavy")
+            }
+        } else {
+            heavySince = nil
+            if thermalPaused {
+                if coolSince == nil { coolSince = now }
+                if now.timeIntervalSince(coolSince!) >= 180 {
+                    thermalPaused = false
+                    coolSince = nil
+                    log("Resumed – thermal pressure back to \(system.thermalLabel.lowercased())")
+                }
+            }
+        }
+    }
+
     private func updateBlockReasons() {
         let s = settings
+        updateThermalPause()
         var reasons: [Device: String] = [:]
         for device in Device.allCases {
             let enabled = device == .cpu ? s.cpuEnabled : s.gpuEnabled
@@ -440,7 +472,7 @@ final class MiningCoordinator {
             }
             guard wants(device), benchmarkOption == nil else { continue }
             if s.pauseOnBattery && system.onBattery { reasons[device] = "Paused – running on battery" }
-            else if s.pauseOnThermalPressure && system.thermalLevel >= .heavy {
+            else if s.pauseOnThermalPressure && thermalPaused {
                 reasons[device] = "Paused – thermal pressure \(system.thermalLabel.lowercased())"
             } else if s.idleOnly && system.idleSeconds < Double(max(1, s.idleMinutes) * 60) {
                 reasons[device] = "Waiting – mines after \(s.idleMinutes) min idle"

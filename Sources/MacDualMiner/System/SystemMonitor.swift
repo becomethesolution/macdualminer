@@ -61,6 +61,10 @@ final class SystemMonitor {
     @ObservationIgnored private var battery: io_service_t = 0
     @ObservationIgnored private let gpuReader = GPUPowerReader()
     @ObservationIgnored private var lowDeficitSamples = 0
+    /// When a power reading last arrived, and how long the battery controller's figure has sat unchanged.
+    @ObservationIgnored private var lastPowerReadingAt: Date?
+    @ObservationIgnored private var lastTelemetryLoad: Double?
+    @ObservationIgnored private var telemetryUnchangedSince: Date?
 
     var powerSensorAvailable: Bool { systemWatts != nil }
 
@@ -150,7 +154,28 @@ final class SystemMonitor {
             if lowDeficitSamples >= 3 || onBattery { batteryCoveringWatts = nil; lowDeficitSamples = 0 }
         }
         let pstr = smc?.readFloat("PSTR").flatMap { $0 > 0 && $0 < 1000 ? Double($0) : nil }
-        if let raw = telemetry.load ?? pstr {
+        // The battery controller sometimes stops refreshing PowerTelemetryData (0.5.5 showed 150 W for minutes
+        // after the miners had stopped). A SystemLoad that hasn't moved at all for 20 s is treated as stale and
+        // the SMC's PSTR is used instead; with no fresh reading from either for 10 s the figure is dropped
+        // rather than left frozen.
+        var load = telemetry.load
+        if let l = load {
+            if let last = lastTelemetryLoad, abs(last - l) < 0.001 {
+                if telemetryUnchangedSince == nil { telemetryUnchangedSince = Date() }
+            } else {
+                telemetryUnchangedSince = nil
+            }
+            lastTelemetryLoad = l
+            if let since = telemetryUnchangedSince, Date().timeIntervalSince(since) > 20 { load = nil }
+        } else {
+            lastTelemetryLoad = nil
+            telemetryUnchangedSince = nil
+        }
+        if load == nil && pstr == nil, let at = lastPowerReadingAt, Date().timeIntervalSince(at) > 10 {
+            systemWatts = nil
+        }
+        if let raw = load ?? pstr {
+            lastPowerReadingAt = Date()
             systemWatts = systemWatts.map { $0 * 0.7 + raw * 0.3 } ?? raw
 
             if mining {
