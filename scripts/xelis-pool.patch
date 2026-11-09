@@ -1,0 +1,565 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index a5645c2..6b01d4c 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -4993,6 +4993,7 @@ dependencies = [
+  "anyhow",
+  "clap",
+  "futures-util",
++ "hex",
+  "lazy_static",
+  "log",
+  "rand 0.10.2",
+diff --git a/xelis_miner/Cargo.toml b/xelis_miner/Cargo.toml
+index 39f98e2..bf512e3 100644
+--- a/xelis_miner/Cargo.toml
++++ b/xelis_miner/Cargo.toml
+@@ -14,7 +14,8 @@ tokio-tungstenite = { version = "0.27", features = ["rustls-tls-native-roots"] }
+ lazy_static = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-tokio = { workspace = true, features = ["rt"] }
++tokio = { workspace = true, features = ["rt", "net", "io-util", "time", "macros"] }
++hex = { workspace = true }
+ clap = { workspace = true }
+ anyhow = { workspace = true }
+ rand = { workspace = true }
+diff --git a/xelis_miner/src/config.rs b/xelis_miner/src/config.rs
+index 6d4c3ca..e983832 100644
+--- a/xelis_miner/src/config.rs
++++ b/xelis_miner/src/config.rs
+@@ -123,6 +123,18 @@ pub struct Config {
+     #[clap(long, default_value_t = default_daemon_address())]
+     #[serde(default = "default_daemon_address")]
+     pub daemon_address: String,
++    /// Stratum pool address (host:port). When set, mines on the pool instead of a daemon.
++    #[clap(long)]
++    #[serde(default)]
++    pub pool_url: Option<String>,
++    /// Pool login (usually your xel: address, or a pool account name).
++    #[clap(long)]
++    #[serde(default)]
++    pub pool_user: Option<String>,
++    /// Pool password.
++    #[clap(long, default_value_t = String::from("x"))]
++    #[serde(default)]
++    pub pool_pass: String,
+     /// Bind address for the miner stats API.
+     #[cfg(feature = "api_stats")]
+     #[clap(long)]
+diff --git a/xelis_miner/src/main.rs b/xelis_miner/src/main.rs
+index b5f6913..104fc39 100644
+--- a/xelis_miner/src/main.rs
++++ b/xelis_miner/src/main.rs
+@@ -90,6 +90,8 @@ use anyhow::{
+ use lazy_static::lazy_static;
+ use xelis_miner::Config;
+ 
++mod stratum;
++
+ #[derive(Clone)]
+ enum ThreadNotification<'a> {
+     NewJob(Algorithm, MinerWork<'a>, Difficulty, u64), // POW algorithm, block work, difficulty, height
+@@ -189,8 +191,19 @@ async fn main() -> Result<()> {
+         return Ok(())
+     }
+ 
+-    let address = config.miner_address.ok_or_else(|| Error::msg("No miner address specified"))?;
+-    info!("Miner address: {}", address);    
++    let pool = config.pool_url.clone().map(|url| stratum::PoolConfig {
++        url,
++        login: config.pool_user.clone().unwrap_or_default(),
++        worker: config.worker.clone(),
++        password: config.pool_pass.clone(),
++    });
++    let address = if pool.is_some() {
++        None
++    } else {
++        let address = config.miner_address.ok_or_else(|| Error::msg("No miner address specified"))?;
++        info!("Miner address: {}", address);
++        Some(address)
++    };
+     if threads != detected_threads {
+         warn!("Attention, the number of threads used may not be optimal, recommended is: {}", detected_threads);
+     }
+@@ -209,7 +222,11 @@ async fn main() -> Result<()> {
+     }
+ 
+     // start communication task
+-    let task = spawn_task("communication", communication_task(config.daemon_address, sender.clone(), block_receiver, address, config.worker));
++    let task = match (pool, address) {
++        (Some(pool), _) => spawn_task("pool", stratum::pool_task(pool, sender.clone(), block_receiver)),
++        (None, Some(address)) => spawn_task("communication", communication_task(config.daemon_address, sender.clone(), block_receiver, address, config.worker)),
++        (None, None) => unreachable!("an address is required without a pool"),
++    };
+     
+     let stats_task: Option<JoinHandle<Result<()>>>;
+     #[cfg(feature = "api_stats")]
+@@ -494,9 +511,15 @@ fn start_thread(id: u16, mut job_receiver: broadcast::Receiver<ThreadNotificatio
+                     }
+ 
+                     debug!("Mining Thread #{} received a new job", id);
+-                    // set thread id in extra nonce for more work spread between threads
+-                    // u16 support up to 65535 threads
+-                    new_job.set_thread_id_u16(id);
++                    let pool_mode = stratum::POOL_MODE.load(Ordering::SeqCst);
++                    if pool_mode {
++                        // The pool fixes the extra nonce; spread threads over the nonce instead.
++                        new_job = stratum::thread_work(&new_job, id)?;
++                    } else {
++                        // set thread id in extra nonce for more work spread between threads
++                        // u16 support up to 65535 threads
++                        new_job.set_thread_id_u16(id);
++                    }
+                     let initial_timestamp = new_job.get_timestamp();
+                     worker.set_work(new_job, algorithm).context("Error while setting new job to worker")?;
+ 
+@@ -508,9 +531,10 @@ fn start_thread(id: u16, mut job_receiver: broadcast::Receiver<ThreadNotificatio
+                         }
+                     };
+ 
+-                    // Solve block
++                    // Solve block (on a pool: keep finding shares until the pool sends new work)
+                     hash = worker.get_pow_hash().context("Error while getting PoW hash")?;
+                     let mut tries = 0;
++                    loop {
+                     while !check_difficulty_against_target(&hash, &difficulty_target) {
+                         worker.increase_nonce().context("Error while increasing nonce")?;
+                         // check if we have a new job pending
+@@ -519,18 +543,36 @@ fn start_thread(id: u16, mut job_receiver: broadcast::Receiver<ThreadNotificatio
+                             if !job_receiver.is_empty() {
+                                 continue 'main;
+                             }
+-                            if let Ok(instant) = JOB_ELAPSED.read() {
+-                                if let Some(instant) = instant.as_ref() {
+-                                    worker.set_timestamp(initial_timestamp + instant.elapsed().as_millis() as u64).context("Error while setting timestamp")?;
++                            // A pool share is identified by its nonce alone, so keep the pool's timestamp.
++                            if !pool_mode {
++                                if let Ok(instant) = JOB_ELAPSED.read() {
++                                    if let Some(instant) = instant.as_ref() {
++                                        worker.set_timestamp(initial_timestamp + instant.elapsed().as_millis() as u64).context("Error while setting timestamp")?;
++                                    }
+                                 }
+                             }
+                             HASHRATE_COUNTER.fetch_add(UPDATE_EVERY_NONCE as usize, Ordering::SeqCst);
++                            stratum::TOTAL_HASHES.fetch_add(UPDATE_EVERY_NONCE as usize, Ordering::Relaxed);
+                         }
+ 
+                         hash = worker.get_pow_hash().context("Error while getting PoW hash")?;
+                         tries += 1;
+                     }
+ 
++                    if pool_mode {
++                        // Send the share, then carry on with the next nonce of the same job.
++                        let job = worker.take_work().context("Error while taking work from worker")?;
++                        debug!("Thread #{}: share found (difficulty {})", id, format_difficulty(difficulty_from_hash(&hash)));
++                        if block_sender.blocking_send(job.clone()).is_err() {
++                            error!("Mining Thread #{}: error while sending a share", id);
++                            continue 'main;
++                        }
++                        worker.set_work(job, algorithm).context("Error while setting work to worker")?;
++                        worker.increase_nonce().context("Error while increasing nonce")?;
++                        hash = worker.get_pow_hash().context("Error while getting PoW hash")?;
++                        continue;
++                    }
++
+                     // compute the reference hash for easier finding of the block
+                     let block_hash = worker.get_block_hash().context("Error while getting block hash")?;
+                     info!("Thread #{}: block {} found at height {} with difficulty {}", id, block_hash, height, format_difficulty(difficulty_from_hash(&hash)));
+@@ -541,6 +583,8 @@ fn start_thread(id: u16, mut job_receiver: broadcast::Receiver<ThreadNotificatio
+                         continue 'main;
+                     }
+                     debug!("Job sent to communication task");
++                    break;
++                    }
+                 }
+             };
+         }
+diff --git a/xelis_miner/src/stratum.rs b/xelis_miner/src/stratum.rs
+new file mode 100644
+index 0000000..2b25181
+--- /dev/null
++++ b/xelis_miner/src/stratum.rs
+@@ -0,0 +1,382 @@
++//! Stratum pool support for the XELIS miner (added by MacDualMiner).
++//!
++//! Implements the XELIS Stratum Protocol (https://docs.xelis.io/developers-api/stratum):
++//!
++//! - `mining.subscribe` → `[session id, extra nonce (hex), extra nonce length, public key (hex)]`
++//! - `mining.authorize` with `[login, worker, password]`
++//! - `mining.set_difficulty` `[difficulty]`, `mining.set_extranonce` `[extra nonce, length, public key?]`
++//! - `mining.notify` `[job id, timestamp ms (hex), header work hash (hex), algorithm, clean]`
++//! - `mining.submit` `[login, job id, nonce (hex, 8 bytes big-endian)]`
++//!
++//! The pool fixes the 32-byte extra nonce and the public key, so the miner only varies the 8-byte
++//! nonce. Each mining thread starts from its own slice of the nonce space (thread id in the top 16
++//! bits) and keeps the pool's timestamp, because a share is only identified by its nonce.
++
++use std::{
++    collections::VecDeque,
++    sync::atomic::{AtomicBool, AtomicUsize, Ordering},
++    time::Duration,
++};
++use anyhow::{anyhow, bail, Context, Result};
++use log::{debug, error, info, warn};
++use serde_json::{json, Value};
++use tokio::{
++    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
++    net::TcpStream,
++    select,
++    sync::{broadcast, mpsc},
++    time::Instant,
++};
++use xelis_common::{
++    block::{Algorithm, MinerWork, BLOCK_WORK_SIZE, EXTRA_NONCE_SIZE},
++    difficulty::Difficulty,
++    serializer::Serializer,
++};
++
++use crate::ThreadNotification;
++
++/// True while mining on a pool: threads keep the pool's timestamp and extra nonce, split the nonce
++/// space by thread id, and keep searching after each share.
++pub static POOL_MODE: AtomicBool = AtomicBool::new(false);
++/// Every hash computed (threads add to it), for the speed lines.
++pub static TOTAL_HASHES: AtomicUsize = AtomicUsize::new(0);
++
++pub struct PoolConfig {
++    pub url: String,
++    pub login: String,
++    pub worker: String,
++    pub password: String,
++}
++
++struct Session {
++    extra_nonce: [u8; EXTRA_NONCE_SIZE],
++    public_key: [u8; 32],
++    difficulty: u64,
++}
++
++struct Job {
++    id: String,
++    header: [u8; 32],
++    timestamp: u64,
++    algorithm: Algorithm,
++}
++
++#[derive(Default)]
++struct Stats {
++    accepted: u64,
++    rejected: u64,
++}
++
++/// Login rejected by the pool (bad address etc.); the miner exits with code 2 instead of retrying.
++#[derive(Debug)]
++pub struct LoginRejected(pub String);
++
++impl std::fmt::Display for LoginRejected {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        write!(f, "pool rejected the login: {}", self.0)
++    }
++}
++
++impl std::error::Error for LoginRejected {}
++
++pub async fn pool_task(
++    config: PoolConfig,
++    job_sender: broadcast::Sender<ThreadNotification<'static>>,
++    mut found: mpsc::Receiver<MinerWork<'static>>,
++) {
++    POOL_MODE.store(true, Ordering::SeqCst);
++    let address = config.url.trim().trim_start_matches("stratum+tcp://").trim_start_matches("stratum://").to_string();
++    let mut stats = Stats::default();
++    let mut delay = Duration::from_secs(2);
++    loop {
++        info!("Connecting to pool {}", address);
++        let started = Instant::now();
++        match run_session(&address, &config, &job_sender, &mut found, &mut stats).await {
++            Ok(()) => warn!("Pool closed the connection"),
++            Err(e) => {
++                if e.downcast_ref::<LoginRejected>().is_some() {
++                    error!("{}", e);
++                    let _ = job_sender.send(ThreadNotification::Exit);
++                    std::process::exit(2);
++                }
++                warn!("Pool connection lost: {:#}", e);
++            }
++        }
++        let _ = job_sender.send(ThreadNotification::WebSocketClosed);
++        if started.elapsed() > Duration::from_secs(120) {
++            delay = Duration::from_secs(2);
++        }
++        info!("Reconnecting in {}s", delay.as_secs());
++        tokio::time::sleep(delay).await;
++        delay = (delay * 2).min(Duration::from_secs(60));
++    }
++}
++
++async fn run_session(
++    address: &str,
++    config: &PoolConfig,
++    job_sender: &broadcast::Sender<ThreadNotification<'static>>,
++    found: &mut mpsc::Receiver<MinerWork<'static>>,
++    stats: &mut Stats,
++) -> Result<()> {
++    let stream = tokio::time::timeout(Duration::from_secs(20), TcpStream::connect(address))
++        .await
++        .map_err(|_| anyhow!("timed out connecting to {}", address))??;
++    stream.set_nodelay(true)?;
++    let (reader, mut writer) = stream.into_split();
++    let mut lines = BufReader::new(reader).lines();
++
++    let agent = format!("xelis_miner/{} (MacDualMiner)", env!("CARGO_PKG_VERSION"));
++    send(&mut writer, json!({"id": 1, "method": "mining.subscribe", "params": [agent, ["xel/v3"]]})).await?;
++    send(&mut writer, json!({"id": 2, "method": "mining.authorize", "params": [config.login, config.worker, config.password]})).await?;
++
++    let mut session: Option<Session> = None;
++    let mut pending_difficulty: u64 = 0;
++    let mut jobs: VecDeque<Job> = VecDeque::new();
++    let mut next_id: u64 = 3;
++    let mut pending: Vec<(u64, String, Instant)> = Vec::new();
++    let mut window_start = Instant::now();
++    let mut window_hashes = TOTAL_HASHES.load(Ordering::SeqCst);
++    let mut last_message = Instant::now();
++    let mut tick = tokio::time::interval(Duration::from_secs(1));
++
++    loop {
++        select! {
++            line = lines.next_line() => {
++                let Some(line) = line? else { return Ok(()) };
++                last_message = Instant::now();
++                let line = line.trim();
++                if line.is_empty() { continue; }
++                let msg: Value = match serde_json::from_str(line) {
++                    Ok(v) => v,
++                    Err(_) => { warn!("Unreadable pool message: {}", truncate(line)); continue; }
++                };
++                debug!("pool: {}", truncate(line));
++
++                if let Some(method) = msg.get("method").and_then(Value::as_str) {
++                    let params = msg.get("params").cloned().unwrap_or(Value::Null);
++                    match method {
++                        "mining.set_difficulty" => {
++                            if let Some(d) = params.get(0).and_then(as_u64) {
++                                pending_difficulty = d;
++                                if let Some(s) = session.as_mut() { s.difficulty = d; }
++                                info!("Pool difficulty set to {}", d);
++                            }
++                        }
++                        "mining.set_extranonce" => {
++                            if let Some(s) = session.as_mut() {
++                                if let Some(en) = params.get(0).and_then(Value::as_str) {
++                                    s.extra_nonce = parse_extra_nonce(en)?;
++                                }
++                                if let Some(pk) = params.get(2).and_then(Value::as_str) {
++                                    s.public_key = parse_32(pk).context("bad public key in set_extranonce")?;
++                                }
++                            }
++                        }
++                        "mining.notify" => {
++                            let job = parse_notify(&params)?;
++                            let clean = params.get(4).and_then(Value::as_bool).unwrap_or(true);
++                            if clean { jobs.clear(); }
++                            if let Some(s) = session.as_ref() {
++                                dispatch(job_sender, s, &job)?;
++                            } else {
++                                warn!("Job before subscribe finished; waiting");
++                            }
++                            jobs.push_front(job);
++                            jobs.truncate(8);
++                        }
++                        "mining.ping" => {
++                            send(&mut writer, json!({"id": msg.get("id").cloned().unwrap_or(Value::Null), "method": "mining.pong", "params": []})).await?;
++                        }
++                        "mining.print" => {
++                            if let Some(text) = params.get(1).and_then(Value::as_str) { info!("Pool says: {}", text); }
++                        }
++                        other => debug!("Ignoring pool message {}", other),
++                    }
++                    continue;
++                }
++
++                let id = msg.get("id").and_then(Value::as_u64).unwrap_or(0);
++                let error = msg.get("error").filter(|e| !e.is_null());
++                let ok = error.is_none() && msg.get("result").map(|r| !r.is_null() && r != &Value::Bool(false)).unwrap_or(false);
++                let reason = error.map(|e| e.get("message").and_then(Value::as_str).map(str::to_string).unwrap_or_else(|| e.to_string())).unwrap_or_else(|| "rejected".into());
++                match id {
++                    1 => {
++                        let result = msg.get("result").cloned().unwrap_or(Value::Null);
++                        let en = result.get(1).and_then(Value::as_str).ok_or_else(|| anyhow!("subscribe answer has no extra nonce: {}", truncate(&result.to_string())))?;
++                        let pk = result.get(3).and_then(Value::as_str).ok_or_else(|| anyhow!("subscribe answer has no public key"))?;
++                        session = Some(Session {
++                            extra_nonce: parse_extra_nonce(en)?,
++                            public_key: parse_32(pk).context("bad public key in subscribe answer")?,
++                            difficulty: pending_difficulty,
++                        });
++                        debug!("Subscribed to pool");
++                        if let (Some(s), Some(job)) = (session.as_ref(), jobs.front()) { dispatch(job_sender, s, job)?; }
++                    }
++                    2 => {
++                        if ok { info!("Logged in to the pool"); } else { return Err(LoginRejected(reason).into()); }
++                    }
++                    _ => {
++                        if let Some(pos) = pending.iter().position(|(pid, _, _)| *pid == id) {
++                            let (_, job_id, sent) = pending.remove(pos);
++                            let ms = sent.elapsed().as_millis();
++                            if ok {
++                                stats.accepted += 1;
++                                info!("accepted ({}/{}) job {} ({} ms)", stats.accepted, stats.accepted + stats.rejected, job_id, ms);
++                            } else {
++                                stats.rejected += 1;
++                                warn!("rejected ({}/{}) job {}: {}", stats.rejected, stats.accepted + stats.rejected, job_id, reason);
++                            }
++                        }
++                    }
++                }
++            }
++            Some(work) = found.recv() => {
++                let header = *work.get_header_work_hash().as_bytes();
++                let Some(job) = jobs.iter().find(|j| j.header == header) else {
++                    debug!("Dropping a share for a job the pool already replaced");
++                    continue;
++                };
++                let id = next_id;
++                next_id += 1;
++                pending.push((id, job.id.clone(), Instant::now()));
++                let nonce = hex::encode(work.nonce().to_be_bytes());
++                send(&mut writer, json!({"id": id, "method": "mining.submit", "params": [config.login, job.id, nonce]})).await?;
++            }
++            _ = tick.tick() => {
++                let elapsed = window_start.elapsed();
++                if elapsed >= Duration::from_secs(10) {
++                    let total = TOTAL_HASHES.load(Ordering::SeqCst);
++                    let rate = (total - window_hashes) as f64 / elapsed.as_secs_f64();
++                    info!("speed: {} | shares accepted {} rejected {}", format_rate(rate), stats.accepted, stats.rejected);
++                    window_hashes = total;
++                    window_start = Instant::now();
++                }
++                pending.retain(|(id, _, sent)| {
++                    let expired = sent.elapsed() > Duration::from_secs(60);
++                    if expired { warn!("No answer from the pool for share {}", id); }
++                    !expired
++                });
++                if last_message.elapsed() > Duration::from_secs(300) {
++                    bail!("no message from the pool for 5 minutes");
++                }
++            }
++        }
++    }
++}
++
++/// Builds the 112-byte miner work for a pool job and hands it to the mining threads.
++fn dispatch(job_sender: &broadcast::Sender<ThreadNotification<'static>>, session: &Session, job: &Job) -> Result<()> {
++    if session.difficulty == 0 {
++        bail!("pool sent a job before a difficulty");
++    }
++    let mut bytes = [0u8; BLOCK_WORK_SIZE];
++    bytes[0..32].copy_from_slice(&job.header);
++    bytes[32..40].copy_from_slice(&job.timestamp.to_be_bytes());
++    // 40..48: nonce, set per thread
++    bytes[48..80].copy_from_slice(&session.extra_nonce);
++    bytes[80..112].copy_from_slice(&session.public_key);
++    let work = MinerWork::from_bytes(&bytes).map_err(|e| anyhow!("couldn't build miner work: {:?}", e))?;
++    debug!("New pool job {} ({}), difficulty {}", job.id, job.algorithm, session.difficulty);
++    job_sender
++        .send(ThreadNotification::NewJob(job.algorithm, work, Difficulty::from(session.difficulty), 0))
++        .map_err(|_| anyhow!("no mining threads are listening"))?;
++    Ok(())
++}
++
++/// Starting work for one thread: the pool's work with the nonce set to `thread id << 48`.
++pub fn thread_work(work: &MinerWork<'static>, thread_id: u16) -> Result<MinerWork<'static>> {
++    let mut bytes = work.to_bytes();
++    bytes[40..48].copy_from_slice(&((thread_id as u64) << 48).to_be_bytes());
++    MinerWork::from_bytes(&bytes).map_err(|e| anyhow!("couldn't set thread nonce: {:?}", e))
++}
++
++fn parse_notify(params: &Value) -> Result<Job> {
++    let id = match params.get(0) {
++        Some(Value::String(s)) => s.clone(),
++        Some(other) => other.to_string(),
++        None => bail!("notify without job id"),
++    };
++    let timestamp = params.get(1).and_then(Value::as_str).ok_or_else(|| anyhow!("notify without timestamp"))?;
++    let timestamp = u64::from_str_radix(timestamp.trim_start_matches("0x"), 16).context("bad timestamp in notify")?;
++    let header = parse_32(params.get(2).and_then(Value::as_str).ok_or_else(|| anyhow!("notify without header"))?)
++        .context("bad header in notify")?;
++    let algorithm = match params.get(3).and_then(Value::as_str).unwrap_or("xel/v3") {
++        "xel/v1" | "xel/0" => Algorithm::V1,
++        "xel/v2" | "xel/1" => Algorithm::V2,
++        "xel/v3" | "xel/2" => Algorithm::V3,
++        other => bail!("unsupported algorithm {}", other),
++    };
++    Ok(Job { id, header, timestamp, algorithm })
++}
++
++/// The pool's extra nonce goes at the start of the 32-byte field; a shorter one is zero-padded.
++fn parse_extra_nonce(s: &str) -> Result<[u8; EXTRA_NONCE_SIZE]> {
++    let bytes = hex::decode(s.trim_start_matches("0x")).context("bad extra nonce")?;
++    if bytes.len() > EXTRA_NONCE_SIZE {
++        bail!("extra nonce longer than {} bytes", EXTRA_NONCE_SIZE);
++    }
++    let mut out = [0u8; EXTRA_NONCE_SIZE];
++    out[..bytes.len()].copy_from_slice(&bytes);
++    Ok(out)
++}
++
++fn parse_32(s: &str) -> Result<[u8; 32]> {
++    hex::decode(s.trim_start_matches("0x"))?
++        .try_into()
++        .map_err(|_| anyhow!("expected 32 bytes"))
++}
++
++fn as_u64(v: &Value) -> Option<u64> {
++    v.as_u64().or_else(|| v.as_f64().map(|f| f as u64)).or_else(|| v.as_str().and_then(|s| s.parse().ok()))
++}
++
++fn format_rate(h: f64) -> String {
++    if h >= 1e9 { format!("{:.2} GH/s", h / 1e9) }
++    else if h >= 1e6 { format!("{:.2} MH/s", h / 1e6) }
++    else if h >= 1e3 { format!("{:.2} KH/s", h / 1e3) }
++    else { format!("{:.2} H/s", h) }
++}
++
++async fn send(writer: &mut tokio::net::tcp::OwnedWriteHalf, value: Value) -> Result<()> {
++    let mut line = value.to_string();
++    line.push('\n');
++    writer.write_all(line.as_bytes()).await?;
++    Ok(())
++}
++
++fn truncate(s: &str) -> String {
++    s.chars().take(200).collect()
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn parses_kryptex_notify_and_builds_work() {
++        let params: Value = serde_json::from_str(r#"["cb9423772784","1a1c04ab39f","6568c1d68a8360264cc0c72794d319c2697bdf9333e22a1b0c5cce75805e6dfa","xel/v3",true]"#).unwrap();
++        let job = parse_notify(&params).unwrap();
++        assert_eq!(job.id, "cb9423772784");
++        assert_eq!(job.timestamp, 0x1a1c04ab39f);
++        assert_eq!(job.algorithm, Algorithm::V3);
++        let session = Session {
++            extra_nonce: parse_extra_nonce("ed0ec0a64b1762c089b4f46367cab3327e5b659bb0ea09b91ab582c9f1cfa863").unwrap(),
++            public_key: parse_32("c6f40ffda6d32055be8252dc24f996b57c5f0d67f98658b8b85931e9b0de2178").unwrap(),
++            difficulty: 1_048_576,
++        };
++        let (tx, mut rx) = broadcast::channel(4);
++        dispatch(&tx, &session, &job).unwrap();
++        let ThreadNotification::NewJob(algorithm, work, difficulty, _) = rx.try_recv().unwrap() else { panic!("no job") };
++        assert_eq!(algorithm, Algorithm::V3);
++        assert_eq!(difficulty, Difficulty::from(1_048_576u64));
++        let bytes = work.to_bytes();
++        assert_eq!(hex::encode(&bytes[0..32]), "6568c1d68a8360264cc0c72794d319c2697bdf9333e22a1b0c5cce75805e6dfa");
++        assert_eq!(&bytes[32..40], &0x1a1c04ab39fu64.to_be_bytes());
++        assert_eq!(hex::encode(&bytes[48..80]), "ed0ec0a64b1762c089b4f46367cab3327e5b659bb0ea09b91ab582c9f1cfa863");
++        assert_eq!(hex::encode(&bytes[80..112]), "c6f40ffda6d32055be8252dc24f996b57c5f0d67f98658b8b85931e9b0de2178");
++        let t = thread_work(&work, 3).unwrap();
++        assert_eq!(t.nonce(), 3u64 << 48);
++        assert_eq!(&t.to_bytes()[48..112], &bytes[48..112]);
++    }
++}
