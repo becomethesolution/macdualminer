@@ -58,6 +58,10 @@ final class MiningCoordinator {
     @ObservationIgnored private var heavySince: Date?
     @ObservationIgnored private var coolSince: Date?
     private(set) var thermalPaused = false
+    /// Battery pause needs 15 s on battery in a row: an overloaded charger (a 140 W adapter under 150 W of
+    /// mining) can make macOS report battery power for a moment while still plugged in.
+    @ObservationIgnored private var onBatterySince: Date?
+    private(set) var batteryPaused = false
 
     var settings: MinerSettings { store.settings }
     var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth, quantus, xelis] }
@@ -450,9 +454,22 @@ final class MiningCoordinator {
         }
     }
 
+    private func updateBatteryPause() {
+        guard settings.pauseOnBattery, wantsMining, system.onBattery else {
+            if batteryPaused { log("Resumed – back on the power adapter") }
+            batteryPaused = false; onBatterySince = nil; return
+        }
+        if onBatterySince == nil { onBatterySince = Date() }
+        if !batteryPaused, Date().timeIntervalSince(onBatterySince!) >= 15 {
+            batteryPaused = true
+            log("Paused – running on battery")
+        }
+    }
+
     private func updateBlockReasons() {
         let s = settings
         updateThermalPause()
+        updateBatteryPause()
         var reasons: [Device: String] = [:]
         for device in Device.allCases {
             let enabled = device == .cpu ? s.cpuEnabled : s.gpuEnabled
@@ -471,7 +488,7 @@ final class MiningCoordinator {
                 continue
             }
             guard wants(device), benchmarkOption == nil else { continue }
-            if s.pauseOnBattery && system.onBattery { reasons[device] = "Paused – running on battery" }
+            if s.pauseOnBattery && batteryPaused { reasons[device] = "Paused – running on battery" }
             else if s.pauseOnThermalPressure && thermalPaused {
                 reasons[device] = "Paused – thermal pressure \(system.thermalLabel.lowercased())"
             } else if s.idleOnly && system.idleSeconds < Double(max(1, s.idleMinutes) * 60) {
