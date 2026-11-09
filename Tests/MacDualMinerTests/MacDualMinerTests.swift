@@ -194,6 +194,20 @@ final class ProfitTests: XCTestCase {
         XCTAssertEqual(s.job(for: MiningOption(engine: .kawpow, coinTag: "QUAI"))?.login, "vincent/m5max")
     }
 
+    func testNewKawPowAndEthashCoinsHaveReadyPools() {
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.wallets = ["XNA": "Nwallet", "NEOX": "Gwallet", "OCTA": "0xwallet"]
+        let xna = s.job(for: MiningOption(engine: .kawpow, coinTag: "XNA"))
+        XCTAssertEqual(xna?.poolAddress, "xna.kryptex.network:7024")
+        XCTAssertEqual(xna?.login, "Nwallet/m5max")
+        let neox = s.job(for: MiningOption(engine: .kawpow, coinTag: "NEOX"))
+        XCTAssertEqual(neox?.poolAddress, "neox.2miners.com:4040")
+        XCTAssertEqual(neox?.login, "Gwallet.m5max")
+        XCTAssertEqual(s.job(for: MiningOption(engine: .ethminer, coinTag: "OCTA"))?.poolAddress, "octa.kryptex.network:7032")
+        XCTAssertEqual(CoinCatalog.coin("RVN")?.pools.map(\.id), ["2miners", "kryptex"])
+    }
+
     func testHysteresis() {
         XCTAssertFalse(ProfitPlanner.shouldSwitch(currentNet: 1.00, bestNet: 1.05, marginPercent: 10))
         XCTAssertTrue(ProfitPlanner.shouldSwitch(currentNet: 1.00, bestNet: 1.20, marginPercent: 10))

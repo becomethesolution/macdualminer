@@ -191,15 +191,20 @@ enum CoinCatalog {
 
         // MARK: GPU – KawPow via kawpow-metal
         CoinSpec(tag: "RVN", name: "Ravencoin", algorithm: .kawPow, engines: [.kawpow],
-                 pools: [PoolPreset(id: "2miners", name: "2Miners", address: "rvn.2miners.com:6060", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
+                 pools: [
+                    PoolPreset(id: "2miners", name: "2Miners", address: "rvn.2miners.com:6060", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
+                    PoolPreset(id: "kryptex", name: kryptex, address: "rvn.kryptex.network:7031", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}"),
+                 ],
                  walletHint: "R… (34 characters)", note: nil, experimental: false, xmrigAlgo: nil),
         CoinSpec(tag: "QUAI", name: "Quai (KawPow)", algorithm: .kawPow, engines: [.kawpow],
                  pools: [PoolPreset(id: "kryptex", name: kryptex, address: "quai-kawpow.kryptex.network:7043", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}", acceptsKryptexAccount: true)],
                  walletHint: "0x… Quai address", note: "Kryptex can't auto-convert QUAI payouts", experimental: true, xmrigAlgo: nil),
-        CoinSpec(tag: "NEOX", name: "Neoxa", algorithm: .kawPow, engines: [.kawpow], pools: [],
-                 walletHint: "G… address", note: "Add a Neoxa pool under Coins & Wallets", experimental: false, xmrigAlgo: nil),
-        CoinSpec(tag: "XNA", name: "Neurai", algorithm: .kawPow, engines: [.kawpow], pools: [],
-                 walletHint: "N… address", note: "Add a Neurai pool under Coins & Wallets", experimental: false, xmrigAlgo: nil),
+        CoinSpec(tag: "NEOX", name: "Neoxa", algorithm: .kawPow, engines: [.kawpow],
+                 pools: [PoolPreset(id: "2miners", name: "2Miners", address: "neox.2miners.com:4040", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}")],
+                 walletHint: "G… address", note: nil, experimental: false, xmrigAlgo: nil),
+        CoinSpec(tag: "XNA", name: "Neurai", algorithm: .kawPow, engines: [.kawpow],
+                 pools: [PoolPreset(id: "kryptex", name: kryptex, address: "xna.kryptex.network:7024", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}")],
+                 walletHint: "N… address", note: nil, experimental: false, xmrigAlgo: nil),
         CoinSpec(tag: "KRGN", name: "Kerrigan", algorithm: .kawPow, engines: [.kawpow], pools: [],
                  walletHint: "Address", note: "Add a Kerrigan pool under Coins & Wallets", experimental: true, xmrigAlgo: nil),
 
@@ -207,8 +212,9 @@ enum CoinCatalog {
         CoinSpec(tag: "ETHW", name: "EthereumPoW", algorithm: .ethash, engines: [.ethminer, .useleth],
                  pools: [PoolPreset(id: "kryptex", name: kryptex, address: "ethw.kryptex.network:7034", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}", acceptsKryptexAccount: true)],
                  walletHint: "0x… address", note: nil, experimental: false, xmrigAlgo: nil),
-        CoinSpec(tag: "OCTA", name: "OctaSpace", algorithm: .ethash, engines: [.ethminer], pools: [],
-                 walletHint: "0x… address", note: "Add an OctaSpace pool under Coins & Wallets", experimental: true, xmrigAlgo: nil),
+        CoinSpec(tag: "OCTA", name: "OctaSpace", algorithm: .ethash, engines: [.ethminer],
+                 pools: [PoolPreset(id: "kryptex", name: kryptex, address: "octa.kryptex.network:7032", tls: false, feePercent: 1, userTemplate: "{wallet}/{worker}")],
+                 walletHint: "0x… address", note: nil, experimental: true, xmrigAlgo: nil),
         CoinSpec(tag: "QKC", name: "QuarkChain", algorithm: .ethash, engines: [.ethminer], pools: [],
                  walletHint: "0x… address", note: "Add a QuarkChain pool under Coins & Wallets", experimental: true, xmrigAlgo: nil),
     ]
