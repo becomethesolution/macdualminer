@@ -123,8 +123,10 @@ final class EngineParsingTests: XCTestCase {
     @MainActor func testUselethCountsSubmittedShares() {
         let u = UselethController()
         u.parse("[2026-10-23 05:10:59][acct/m5max@ethw.kryptex.network:7034(0)][SUBMIT] epoch:34b header:304b hash:0000 nonce:2d450000048a04b7 difficulty:4.88874/0.49999")
-        u.parse("[2026-10-23 05:11:40][SUBMIT] JOB NOT FOUND")
         XCTAssertEqual(u.acceptedShares, 1)
+        // A failed submit moves that share from submitted to rejected.
+        u.parse("[2026-10-23 05:11:40][SUBMIT] JOB NOT FOUND")
+        XCTAssertEqual(u.acceptedShares, 0)
         XCTAssertEqual(u.rejectedShares, 1)
     }
 
@@ -177,7 +179,7 @@ final class ProfitTests: XCTestCase {
         let ranked = ProfitPlanner.rank(inputs(s))
         let byID = Dictionary(uniqueKeysWithValues: ranked.map { ($0.id, $0) })
         XCTAssertEqual(byID["xmrig:XMR"]?.status, .ready)
-        XCTAssertEqual(byID["kawpow:QUAI"]?.status, .needsSetup("Needs a QUAI wallet"))
+        XCTAssertEqual(byID["kawpow:QUAI"]?.status, .needsSetup("Needs your QUAI wallet"))
         XCTAssertEqual(byID["ethminer:ETHW"]?.status, .lowLiquidity)
         XCTAssertEqual(byID["kawpow:NEOX"]?.status, .noMarketData)
         XCTAssertTrue(ranked.first!.isEligible)
