@@ -14,6 +14,13 @@ KAWPOW_COMMIT="${KAWPOW_COMMIT:-e9f504773b8613188d0b303b4533504d866be47e}"
 # ethminer-m1 (GPL-3) publishes no checksums, so we pin the SHA-256 of the release binary.
 ETHMINER_URL="${ETHMINER_URL:-https://github.com/gyf304/ethminer-m1/releases/download/v0.19.0-alpha.0-m1/ethminer-m1}"
 ETHMINER_SHA256="${ETHMINER_SHA256:-f110b385931ea4a3d594e660b3f0db2c08705fe94bc3a2280be218cd08f43c6f}"
+# ErgoMetal (GPL-3.0, github.com/giffeler/ergometal): the author's notarized 2026-11-11 release, built from
+# commit f2c15f3. The author's site only serves the current release, so a newer upload changes the checksum;
+# the verified ZIP is kept in the build cache, and a mismatch stops the build rather than bundling an
+# unchecked binary.
+ERGOMETAL_URL="${ERGOMETAL_URL:-https://ios.gekko.de/apps/ergometal/download}"
+ERGOMETAL_SHA256="${ERGOMETAL_SHA256:-f4fe0335383658fba870a525a5341907e915b7e61dc481442dea7bcfe0c8a266}"
+ERGOMETAL_COMMIT="${ERGOMETAL_COMMIT:-f2c15f333915bd62a3626708a61e5b4ef7e89aef}"
 # The official Quantus miner (Apache-2.0), pinned, with MacDualMiner's pool (stratum) patch applied.
 QUANTUS_REPO="${QUANTUS_REPO:-https://github.com/Quantus-Network/quantus-miner.git}"
 QUANTUS_COMMIT="${QUANTUS_COMMIT:-8e2d27219c93567fca67bf049f52882f6c87df35}"
@@ -39,12 +46,12 @@ command -v cargo >/dev/null || die "cargo not found – install Rust: curl --pro
 mkdir -p "$CACHE"
 
 # ---------------------------------------------------------------------------
-say "1/8  Building MacDualMiner $VERSION (release)"
+say "1/9  Building MacDualMiner $VERSION (release)"
 swift build --package-path "$ROOT" -c release --arch arm64 --product MacDualMiner
 APP_BIN="$(swift build --package-path "$ROOT" -c release --arch arm64 --show-bin-path)/MacDualMiner"
 
 # ---------------------------------------------------------------------------
-say "2/8  Fetching XMRig $XMRIG_VERSION (macOS arm64) and verifying its checksum"
+say "2/9  Fetching XMRig $XMRIG_VERSION (macOS arm64) and verifying its checksum"
 XMRIG_TGZ="xmrig-$XMRIG_VERSION-macos-arm64.tar.gz"
 XMRIG_URL="https://github.com/xmrig/xmrig/releases/download/v$XMRIG_VERSION"
 [[ -f "$CACHE/$XMRIG_TGZ" ]] || curl -fL --retry 3 -o "$CACHE/$XMRIG_TGZ" "$XMRIG_URL/$XMRIG_TGZ"
@@ -61,7 +68,7 @@ XMRIG_BIN="$(find "$BUILD/xmrig" -type f -name xmrig -perm -u+x | head -1)"
 [[ -n "$XMRIG_BIN" ]] || die "xmrig binary not found in archive"
 
 # ---------------------------------------------------------------------------
-say "3/8  Building kawpow-metal @ ${KAWPOW_COMMIT:0:7} (Metal GPU miner)"
+say "3/9  Building kawpow-metal @ ${KAWPOW_COMMIT:0:7} (Metal GPU miner)"
 KP="$BUILD/kawpow-src"
 if [[ ! -d "$KP/.git" ]]; then
   git clone --quiet "$KAWPOW_REPO" "$KP"
@@ -75,14 +82,14 @@ KP_BIN="$(swift build --package-path "$KP" -c release --arch arm64 --show-bin-pa
 [[ -x "$KP_BIN" ]] || die "kawpow-metal build failed"
 
 # ---------------------------------------------------------------------------
-say "4/8  Fetching ethminer-m1 (OpenCL Ethash miner) and verifying its checksum"
+say "4/9  Fetching ethminer-m1 (OpenCL Ethash miner) and verifying its checksum"
 [[ -f "$CACHE/ethminer-m1" ]] || curl -fL --retry 3 -o "$CACHE/ethminer-m1" "$ETHMINER_URL"
 ACTUAL="$(shasum -a 256 "$CACHE/ethminer-m1" | awk '{print $1}')"
 [[ "$ACTUAL" == "$ETHMINER_SHA256" ]] || { rm -f "$CACHE/ethminer-m1"; die "ethminer-m1 checksum mismatch (expected $ETHMINER_SHA256, got $ACTUAL)"; }
 echo "checksum OK: $ACTUAL"
 
 # ---------------------------------------------------------------------------
-say "5/8  Building quantus-miner @ ${QUANTUS_COMMIT:0:7} with the pool patch (Quantus GPU miner)"
+say "5/9  Building quantus-miner @ ${QUANTUS_COMMIT:0:7} with the pool patch (Quantus GPU miner)"
 QM="$BUILD/quantus-src"
 if [[ ! -d "$QM/.git" ]]; then
   git clone --quiet "$QUANTUS_REPO" "$QM"
@@ -96,7 +103,7 @@ QM_BIN="$QM/target/release/quantus-miner"
 [[ -x "$QM_BIN" ]] || die "quantus-miner build failed"
 
 # ---------------------------------------------------------------------------
-say "6/8  Building xelis_miner @ ${XELIS_COMMIT:0:7} with the pool patch (XELIS CPU miner)"
+say "6/9  Building xelis_miner @ ${XELIS_COMMIT:0:7} with the pool patch (XELIS CPU miner)"
 XM="$BUILD/xelis-src"
 if [[ ! -d "$XM/.git" ]]; then
   git init --quiet "$XM"
@@ -111,11 +118,34 @@ XM_BIN="$XM/target/release/xelis_miner"
 [[ -x "$XM_BIN" ]] || die "xelis_miner build failed"
 
 # ---------------------------------------------------------------------------
-say "7/8  Assembling $APP"
+say "7/9  Fetching ErgoMetal (Metal Ergo miner, notarized release) and verifying its checksum"
+EM_ZIP="$CACHE/ergometal-$ERGOMETAL_SHA256.zip"
+if [[ ! -f "$EM_ZIP" ]]; then
+  curl -fL --retry 3 -o "$EM_ZIP.part" "$ERGOMETAL_URL"
+  ACTUAL="$(shasum -a 256 "$EM_ZIP.part" | awk '{print $1}')"
+  if [[ "$ACTUAL" != "$ERGOMETAL_SHA256" ]]; then
+    rm -f "$EM_ZIP.part"
+    die "ErgoMetal checksum mismatch (expected $ERGOMETAL_SHA256, got $ACTUAL). The author has probably published a new release: check its notes on github.com/giffeler/ergometal, then update ERGOMETAL_SHA256 and ERGOMETAL_COMMIT."
+  fi
+  mv "$EM_ZIP.part" "$EM_ZIP"
+fi
+ACTUAL="$(shasum -a 256 "$EM_ZIP" | awk '{print $1}')"
+[[ "$ACTUAL" == "$ERGOMETAL_SHA256" ]] || { rm -f "$EM_ZIP"; die "cached ErgoMetal ZIP is corrupt – run again"; }
+rm -rf "$BUILD/ergometal"; mkdir -p "$BUILD/ergometal"
+ditto -x -k "$EM_ZIP" "$BUILD/ergometal"
+EM_BIN="$BUILD/ergometal/ergometal"
+[[ -x "$EM_BIN" ]] || die "ergometal binary not found in its ZIP"
+[[ -f "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" ]] || \
+  curl -fL --retry 3 -o "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" \
+    "https://raw.githubusercontent.com/giffeler/ergometal/$ERGOMETAL_COMMIT/LICENSE"
+echo "checksum OK: $ACTUAL"
+
+# ---------------------------------------------------------------------------
+say "8/9  Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/engines/xmrig" "$APP/Contents/Resources/engines/kawpow" \
          "$APP/Contents/Resources/engines/ethminer" "$APP/Contents/Resources/engines/quantus" \
-         "$APP/Contents/Resources/engines/xelis" \
+         "$APP/Contents/Resources/engines/xelis" "$APP/Contents/Resources/engines/ergometal" \
          "$APP/Contents/Resources/licenses"
 cp "$APP_BIN" "$APP/Contents/MacOS/MacDualMiner"
 sed "s/__VERSION__/$VERSION/g" "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
@@ -135,6 +165,8 @@ cp "$KP/Sources/KawpowShader.metal.template" "$APP/Contents/Resources/engines/ka
 cp "$CACHE/ethminer-m1" "$APP/Contents/Resources/engines/ethminer/ethminer-m1"
 cp "$QM_BIN" "$APP/Contents/Resources/engines/quantus/quantus-miner"
 cp "$XM_BIN" "$APP/Contents/Resources/engines/xelis/xelis_miner"
+# Keeps the author's Developer ID signature and notarization (not re-signed below).
+ditto "$EM_BIN" "$APP/Contents/Resources/engines/ergometal/ergometal"
 chmod +x "$APP/Contents/Resources/engines/xmrig/xmrig" "$APP/Contents/Resources/engines/kawpow/kawpow-metal" \
          "$APP/Contents/Resources/engines/ethminer/ethminer-m1" "$APP/Contents/Resources/engines/quantus/quantus-miner" \
          "$APP/Contents/Resources/engines/xelis/xelis_miner"
@@ -145,6 +177,7 @@ XMRIG_LICENSE="$(find "$BUILD/xmrig" -maxdepth 2 -iname 'LICENSE*' | head -1 || 
 [[ -n "$XMRIG_LICENSE" ]] && cp "$XMRIG_LICENSE" "$APP/Contents/Resources/licenses/XMRig-LICENSE.txt"
 cp "$QM/LICENSE" "$APP/Contents/Resources/licenses/quantus-miner-LICENSE.txt"
 cp "$XM/LICENSE" "$APP/Contents/Resources/licenses/xelis_miner-LICENSE.txt"
+cp "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" "$APP/Contents/Resources/licenses/ErgoMetal-LICENSE.txt"
 
 # Ad-hoc sign: inner executables first, then the bundle.
 codesign --force --sign - "$APP/Contents/Resources/engines/xmrig/xmrig"
@@ -156,7 +189,7 @@ codesign --force --sign - "$APP"
 codesign --verify --deep --strict "$APP"
 
 # ---------------------------------------------------------------------------
-say "8/8  Packaging"
+say "9/9  Packaging"
 ZIP="$BUILD/MacDualMiner-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"

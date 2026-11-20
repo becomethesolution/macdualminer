@@ -601,3 +601,42 @@ final class KryptexQuantusTests: XCTestCase {
         XCTAssertEqual(s.job(for: MiningOption(engine: .quantus, coinTag: "QTC"))?.login, "qzWallet/m5max")
     }
 }
+
+final class ErgoTests: XCTestCase {
+    func testErgoCoinPoolAndArguments() throws {
+        let coin = try XCTUnwrap(CoinCatalog.coin("ERG"))
+        XCTAssertEqual(coin.algorithm, .autolykos)
+        XCTAssertEqual(coin.engines, [.ergometal])
+        XCTAssertEqual(coin.pools.map(\.address), ["erg.2miners.com:8888"])
+        XCTAssertEqual(EngineKind.ergometal.devices, [.gpu])
+        XCTAssertEqual(EngineKind.ergometal.devFeePercent, 0)
+        let job = MiningJob(option: MiningOption(engine: .ergometal, coinTag: "ERG"), poolAddress: "erg.2miners.com:8888",
+                            tls: false, poolFeePercent: 1.5, login: "9fErgoAddress", worker: "m5max")
+        XCTAssertEqual(ErgoMetalController.arguments(for: job),
+                       ["mine", "--pool", "stratum+tcp://erg.2miners.com:8888", "--wallet", "9fErgoAddress",
+                        "--worker", "m5max", "--profile", "peak", "--prebuild", "off"])
+    }
+
+    @MainActor func testErgoMetalStatusLineParsing() {
+        let e = ErgoMetalController()
+        e.parse("current= 64.10  avg= 61.52  effective= 50.87 MH/s  duty= 82.6%  prefetch=off  temp=n/a  expected=0.00  luck=n/a  nonces=123  shares=3/1  donation=0% role=user")
+        XCTAssertEqual(e.acceptedShares, 3)
+        XCTAssertEqual(e.rejectedShares, 1)
+        XCTAssertEqual(e.phase, "Mining")
+        XCTAssertEqual(e.displayHashrate ?? 0, 50_870_000, accuracy: 1)
+    }
+
+    func testErgoMetalSystemRequirements() {
+        let gb = UInt64(1_073_741_824)
+        XCTAssertEqual(ErgoMetalSupport.problem(os: OperatingSystemVersion(majorVersion: 26, minorVersion: 4, patchVersion: 0), memory: 64 * gb),
+                       "Needs macOS 26.5 or later")
+        XCTAssertEqual(ErgoMetalSupport.problem(os: OperatingSystemVersion(majorVersion: 26, minorVersion: 5, patchVersion: 0), memory: 8 * gb),
+                       "Needs 16 GB of memory or more")
+        XCTAssertNil(ErgoMetalSupport.problem(os: OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0), memory: 16 * gb))
+    }
+
+    func testErgoAddressCheck() {
+        XCTAssertEqual(WalletValidator.check(tag: "ERG", address: "9" + String(repeating: "f", count: 50)), true)
+        XCTAssertEqual(WalletValidator.check(tag: "ERG", address: "9f has spaces"), false)
+    }
+}

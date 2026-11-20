@@ -20,6 +20,8 @@ enum Algorithm: String, Codable, CaseIterable, Identifiable {
     case qpow = "QPoW"
     /// XELIS (XEL). Raw value matches WhatToMine's algorithm name.
     case xelisV3 = "Xelishashv3"
+    /// Ergo (ERG): Autolykos v2. Raw value matches WhatToMine's algorithm name.
+    case autolykos = "Autolykos"
     var id: String { rawValue }
 
     /// The algorithm whose hashrate and power numbers apply.
@@ -56,7 +58,7 @@ struct EngineAlgo: Hashable, Codable {
 
 /// A mining program bundled with the app.
 enum EngineKind: String, Codable, CaseIterable, Identifiable {
-    case xmrig, kawpow, ethminer, useleth, quantus, xelis
+    case xmrig, kawpow, ethminer, useleth, quantus, xelis, ergometal
     var id: String { rawValue }
 
     var displayName: String {
@@ -67,6 +69,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .useleth: return "UselethMiner"
         case .quantus: return "quantus-miner"
         case .xelis: return "xelis_miner"
+        case .ergometal: return "ErgoMetal"
         }
     }
 
@@ -77,6 +80,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .ethminer, .useleth: return [.ethash]
         case .quantus: return [.qpow]
         case .xelis: return [.xelisV3]
+        case .ergometal: return [.autolykos]
         }
     }
 
@@ -86,7 +90,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     var devices: Set<Device> {
         switch self {
         case .xmrig, .xelis: return [.cpu]
-        case .kawpow, .ethminer, .quantus: return [.gpu]
+        case .kawpow, .ethminer, .quantus, .ergometal: return [.gpu]
         case .useleth: return [.cpu, .gpu]
         }
     }
@@ -99,7 +103,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     var devFeePercent: Double {
         switch self {
         case .xmrig, .useleth: return 1
-        case .kawpow, .ethminer, .quantus, .xelis: return 0
+        case .kawpow, .ethminer, .quantus, .xelis, .ergometal: return 0
         }
     }
 
@@ -111,6 +115,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .useleth: return "ARMv8 + Metal"
         case .quantus: return "Metal (wgpu)"
         case .xelis: return "CPU (ARMv8)"
+        case .ergometal: return "Metal"
         }
     }
 
@@ -122,6 +127,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .useleth: return AppPaths.uselethExecutable
         case .quantus: return AppPaths.quantusExecutable
         case .xelis: return AppPaths.xelisExecutable
+        case .ergometal: return AppPaths.ergometalExecutable
         }
     }
 }
@@ -245,6 +251,13 @@ enum CoinCatalog {
                  note: "VEIN pays out from 0.01 QTC and is a small pool, so payouts can be days apart. Kryptex can pay a Kryptex account, with auto-convert to BTC",
                  experimental: true, xmrigAlgo: nil),
 
+        // MARK: GPU – Autolykos v2 via ErgoMetal
+        CoinSpec(tag: "ERG", name: "Ergo", algorithm: .autolykos, engines: [.ergometal],
+                 pools: [PoolPreset(id: "2miners", name: "2Miners", address: "erg.2miners.com:8888", tls: false, feePercent: 1.5, userTemplate: "{wallet}")],
+                 walletHint: "9… address (Ergo wallet, e.g. Nautilus or Satergo)",
+                 note: "Needs macOS 26.5 and 16 GB of memory. 2Miners pays out from 1 ERG",
+                 experimental: true, xmrigAlgo: nil),
+
         // MARK: GPU / CPU+GPU – Ethash via ethminer-m1 or UselethMiner
         CoinSpec(tag: "ETHW", name: "EthereumPoW", algorithm: .ethash, engines: [.ethminer, .useleth],
                  pools: [
@@ -261,7 +274,6 @@ enum CoinCatalog {
 
     /// Shown in the profit check so it's clear why they're not options.
     static let unsupported: [UnsupportedCoin] = [
-        UnsupportedCoin(tag: "ERG", algorithmName: "Autolykos", reason: "Only MacMiner (closed GUI app) mines Autolykos on Macs"),
         UnsupportedCoin(tag: "ETC", algorithmName: "Etchash", reason: "ethminer-m1 and UselethMiner only do Ethash, not Etchash"),
         UnsupportedCoin(tag: "MEWC", algorithmName: "MeowPow", reason: "MeowPow is a KawPow variant kawpow-metal doesn't implement"),
         UnsupportedCoin(tag: "VRSC", algorithmName: "VerusHash", reason: "No Apple Silicon build of a Verus miner yet"),

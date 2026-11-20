@@ -286,6 +286,7 @@ struct MinerSettings: Codable, Equatable {
         if option.engine == .useleth && pool.tls { return "UselethMiner can't use TLS pools" }
         if option.engine == .kawpow && pool.tls { return "kawpow-metal can't use TLS pools" }
         if option.engine == .quantus && pool.tls { return "quantus-miner can't use TLS pools" }
+        if option.engine == .ergometal, let problem = ErgoMetalSupport.problem { return problem }
         if pool.paysViaUnmineable {
             return unmineableAddress.trimmingCharacters(in: .whitespaces).isEmpty
                 ? "Needs your \(unmineablePayoutCoin) payout address" : nil
@@ -323,6 +324,7 @@ struct MinerSettings: Codable, Equatable {
         case .useleth: return cpuEnabled && gpuEnabled && uselethEnabled
         case .quantus: return gpuEnabled
         case .xelis: return cpuEnabled
+        case .ergometal: return gpuEnabled
         }
     }
 }

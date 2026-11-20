@@ -12,6 +12,7 @@ final class MiningCoordinator {
     let ethminer = EthminerController()
     let useleth = UselethController()
     let quantus = QuantusController()
+    let ergometal = ErgoMetalController()
     let xelis = XelisController()
     let system = SystemMonitor()
     let market = MarketDataService()      // XMR / RVN specific fallback data
@@ -64,7 +65,7 @@ final class MiningCoordinator {
     private(set) var batteryPaused = false
 
     var settings: MinerSettings { store.settings }
-    var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth, quantus, xelis] }
+    var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth, quantus, xelis, ergometal] }
     var isMining: Bool { engines.contains { $0.isMining } }
     /// benchmarkProgress is observed, so views re-render when a benchmark starts or ends.
     var isBenchmarking: Bool { benchmarkTask != nil || benchmarkProgress != nil }
@@ -77,6 +78,7 @@ final class MiningCoordinator {
         case .useleth: return useleth
         case .quantus: return quantus
         case .xelis: return xelis
+        case .ergometal: return ergometal
         }
     }
 
@@ -309,6 +311,7 @@ final class MiningCoordinator {
         ethminer.process.dutyCycle = s.gpuPowerFactor
         useleth.process.dutyCycle = s.gpuPowerFactor
         quantus.process.dutyCycle = s.gpuPowerFactor
+        ergometal.process.dutyCycle = s.gpuPowerFactor
         xmrig.process.dutyCycle = 1
         xelis.process.dutyCycle = 1
 
@@ -320,7 +323,7 @@ final class MiningCoordinator {
     private func expectedSignature(_ kind: EngineKind, job: MiningJob) -> String {
         switch kind {
         case .xmrig, .useleth, .xelis: return job.signature + "|" + settings.cpuTuningSignature
-        case .kawpow, .ethminer, .quantus: return job.signature
+        case .kawpow, .ethminer, .quantus, .ergometal: return job.signature
         }
     }
 
@@ -935,6 +938,7 @@ enum WalletValidator {
         case "ETHW", "QUAI", "ETI", "OCTA", "QKC": return isHex40(address)
         case "QTC": return address.hasPrefix("qz") && address.count >= 40 && !address.contains(" ")
         case "XEL": return address.hasPrefix("xel:") && address.count >= 40 && !address.contains(" ")
+        case "ERG": return isBase58(address, first: ["9"], lengths: 51...51) ? true : (address.contains(" ") ? false : nil)
         default: return address.contains(" ") ? false : nil
         }
     }

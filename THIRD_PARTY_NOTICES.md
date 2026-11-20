@@ -32,6 +32,12 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 - License: BSD 3-Clause. The bundled copy of the license is in `Contents/Resources/licenses/xelis_miner-LICENSE.txt`.
 - Built from source at the commit pinned in `scripts/build-app.sh`, with MacDualMiner's changes in `scripts/xelis-pool.patch`: `--pool-url`, `--pool-user` and `--pool-pass` options that mine on pools using the XELIS Stratum Protocol, and speed and share log lines. The upstream miner only connects to a XELIS node.
 
+## ErgoMetal
+
+- Project: https://github.com/giffeler/ergometal, an independent Swift + Metal Autolykos v2 (Ergo) miner for Apple Silicon by gekko
+- License: GNU General Public License v3.0. The bundled copy of the license is in `Contents/Resources/licenses/ErgoMetal-LICENSE.txt`.
+- Bundled unchanged: the author's notarized 2026-11-11 release executable (Developer ID signature kept), checked against the SHA-256 pinned in `scripts/build-app.sh`. Its matching source is commit `f2c15f333915bd62a3626708a61e5b4ef7e89aef` of the project above. MacDualMiner runs it with its optional donation left off.
+
 ## UselethMiner (not bundled)
 
 - Project: https://github.com/Chainfire/UselethMiner, closed-source freeware by Chainfire with a 1% dev fee
