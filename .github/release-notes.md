@@ -1,5 +1,9 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.9
+
+- **Every bundled miner now ships with its license.** XMRig's macOS download has no license file, and neither the ethminer-m1 nor the kawpow-metal license was being copied into the app. The app now includes the GPL-3.0 licenses of XMRig and ethminer-m1 (from the exact versions bundled) and the MIT license kawpow-metal's README states, alongside the ones already there. The build now stops if any engine's license is missing. No changes to mining.
+
 ## What's new in 0.5.8
 
 - **Optimized Mode** (Settings › General › Performance). One switch for leaving MacDualMiner mining in the background:
