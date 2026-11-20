@@ -253,6 +253,13 @@ struct MinerSettings: Codable, Equatable {
                               feePercent: custom.feePercent, userTemplate: custom.userTemplate)
         }
         if let choice, let preset = coin.pools.first(where: { $0.id == choice }) { return applyLegacy(preset, coin: coin) }
+        // No pool picked and no wallet for this coin, but a Kryptex account: use the coin's Kryptex pool,
+        // so the account alone is enough (Quantus and XELIS list a wallet-only pool first).
+        if choice == nil, wallet(for: coin.tag).isEmpty,
+           !kryptexAccount.trimmingCharacters(in: .whitespaces).isEmpty,
+           let kryptex = coin.pools.first(where: \.acceptsKryptexAccount) {
+            return applyLegacy(kryptex, coin: coin)
+        }
         if let first = coin.pools.first { return applyLegacy(first, coin: coin) }
         if let custom = customPools[coin.tag], !custom.address.isEmpty {
             return PoolPreset(id: "custom", name: "Custom", address: custom.address, tls: custom.tls,

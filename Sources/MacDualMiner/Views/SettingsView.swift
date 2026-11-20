@@ -279,7 +279,7 @@ private struct CoinRow: View {
                 if tag == "RVN" { store.settings.rvnWallet = newValue }
             })
         let poolChoice = Binding<String>(
-            get: { store.settings.poolChoice[tag] ?? (coin.pools.first?.id ?? "custom") },
+            get: { store.settings.poolChoice[tag] ?? store.settings.pool(for: coin)?.id ?? (coin.pools.first?.id ?? "custom") },
             set: { store.settings.poolChoice[tag] = $0 })
         let custom = Binding<CustomPool>(
             get: { store.settings.customPools[tag] ?? CustomPool() },

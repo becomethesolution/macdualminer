@@ -260,10 +260,10 @@ index 9a64ee0..0ecd461 100644
 +}
 diff --git a/crates/miner-service/src/stratum.rs b/crates/miner-service/src/stratum.rs
 new file mode 100644
-index 0000000..bc00c0a
+index 0000000..cd59fb4
 --- /dev/null
 +++ b/crates/miner-service/src/stratum.rs
-@@ -0,0 +1,431 @@
+@@ -0,0 +1,447 @@
 +//! Stratum (JSON over TCP) client for mining Quantus on a pool.
 +//!
 +//! Speaks the JSON-lines protocol Quantus pools such as VEIN Pool use:
@@ -276,7 +276,8 @@ index 0000000..bc00c0a
 +//!
 +//! Pools that answer `mining.subscribe` with "unsupported method" (unMineable) are spoken to in the
 +//! login style instead: `login` `{login, pass, agent}` → `{id, job}`, the same `job` notifications, and
-+//! `submit` `{id, job_id, nonce}`. This is detected automatically.
++//! `submit` `{id, job_id, nonce}`. This is detected automatically, and also
++//! used when a pool stays silent after `mining.subscribe` (Kryptex).
 +//!
 +//! The extranonce is the leading big-endian bytes of every nonce this connection
 +//! may use, so workers search only inside that slice. Each share found restarts
@@ -406,6 +407,10 @@ index 0000000..bc00c0a
 +    let mut window_hashes: u64 = 0;
 +    let mut window_start = Instant::now();
 +    let mut last_message = Instant::now();
++    // Some login-style pools (Kryptex) don't answer `mining.subscribe` at all instead of calling it
++    // unsupported; if the pool stays silent this long, log in the login way.
++    let connected_at = Instant::now();
++    let mut heard_from_pool = false;
 +    let result_rx = worker_pool.result_receiver().clone();
 +
 +    loop {
@@ -464,6 +469,13 @@ index 0000000..bc00c0a
 +            window_hashes = 0;
 +            window_start = Instant::now();
 +        }
++        if !login_mode && !heard_from_pool && connected_at.elapsed() > SILENT_SUBSCRIBE_FALLBACK {
++            login_mode = true;
++            log::info!("Pool didn't answer subscribe; using login-style stratum");
++            let agent = format!("quantus-miner/{} (MacDualMiner)", env!("CARGO_PKG_VERSION"));
++            send(&mut writer, &json!({"id": LOGIN_ID, "jsonrpc": "2.0", "method": "login",
++                                      "params": {"login": config.user, "pass": config.pass, "agent": agent}})).await?;
++        }
 +        if last_message.elapsed() > Duration::from_secs(180) {
 +            anyhow::bail!("no message from the pool for 3 minutes");
 +        }
@@ -485,6 +497,7 @@ index 0000000..bc00c0a
 +                    Ok(v) => v,
 +                    Err(_) => { log::warn!("Unreadable pool message: {}", truncate(line)); continue; }
 +                };
++                heard_from_pool = true;
 +                // Login-style pools: switch on the first "unsupported method" answer, then log in.
 +                if !login_mode && is_unsupported(&msg) && msg.get("id").and_then(Value::as_u64) == Some(1) {
 +                    login_mode = true;
@@ -596,6 +609,9 @@ index 0000000..bc00c0a
 +
 +/// Request id used for the login-style `login` call (never reused for shares).
 +const LOGIN_ID: u64 = 1_000_000_000;
++
++/// How long to wait for any answer to `mining.subscribe` before trying the login style (Kryptex is silent).
++const SILENT_SUBSCRIBE_FALLBACK: Duration = Duration::from_secs(6);
 +
 +fn is_unsupported(msg: &Value) -> bool {
 +    let Some(error) = msg.get("error").filter(|e| !e.is_null()) else { return false };

@@ -582,3 +582,22 @@ final class OptimizedModeTests: XCTestCase {
         XCTAssertLessThanOrEqual(OptimizedMode.quietSensorInterval, 7)
     }
 }
+
+final class KryptexQuantusTests: XCTestCase {
+    func testQuantusHasKryptexPoolAndAKryptexAccountAloneIsEnough() {
+        XCTAssertEqual(CoinCatalog.coin("QTC")?.pools.map(\.id), ["veinpool", "kryptex", "unmineable"])
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.kryptexAccount = "vincent"
+        // No QTC wallet and no pool picked: the Kryptex pool is used with the account.
+        let job = s.job(for: MiningOption(engine: .quantus, coinTag: "QTC"))
+        XCTAssertEqual(job?.poolAddress, "qtc.kryptex.network:7049")
+        XCTAssertEqual(job?.login, "vincent/m5max")
+        // With a QTC wallet, the default stays VEIN Pool.
+        s.wallets = ["QTC": "qzWallet"]
+        XCTAssertEqual(s.job(for: MiningOption(engine: .quantus, coinTag: "QTC"))?.poolAddress, "veinpool.fr:3040")
+        // An explicit pick always wins.
+        s.poolChoice = ["QTC": "kryptex"]
+        XCTAssertEqual(s.job(for: MiningOption(engine: .quantus, coinTag: "QTC"))?.login, "qzWallet/m5max")
+    }
+}

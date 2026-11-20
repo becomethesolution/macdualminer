@@ -7,6 +7,7 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
   - While no MacDualMiner window is on screen, the app checks sensors and its switching rules every 6 seconds instead of every 2–3, so it uses as little of the chip as possible itself. Open a window and it goes back to full-speed updates.
 
   The miners already run as their own processes, so this is a small gain, not a jump in hashrate. Heat and charger power matter far more on a MacBook.
+- **Quantus on Kryptex.** Quantus (the best-paying coin for a Mac GPU right now) can now mine on Kryptex with just your Kryptex username, and Kryptex can pay out in Bitcoin or USDT instead of QTC. It sits next to VEIN Pool (paid in QTC) and unMineable (paid in Dogecoin and other coins). If you've entered a Kryptex username and no QTC wallet, MacDualMiner picks the Kryptex pool by itself; the same goes for XELIS. Kryptex doesn't answer the usual pool handshake, so MacDualMiner's Quantus miner now switches to the login style when a pool stays silent for 6 seconds.
 
 ## What's new in 0.5.7
 
