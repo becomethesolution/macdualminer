@@ -6,18 +6,18 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 
 - Project: https://github.com/xmrig/xmrig
 - License: GNU General Public License v3.0. The bundled copy of the license is in `Contents/Resources/licenses/XMRig-LICENSE.txt`.
-- The bundled binary is the unmodified official macOS arm64 release. Source code for every release is available at https://github.com/xmrig/xmrig/releases.
+- The bundled binary is the unmodified official macOS arm64 release. Its archive has no license file, so the build adds the license from the same release tag. Source code for every release is available at https://github.com/xmrig/xmrig/releases.
 
 ## kawpow-metal
 
 - Project: https://github.com/imperatormk/kawpow-metal
-- License: MIT
+- License: MIT, as stated in the project's README (the repository has no separate license file). The bundled copy of the MIT text is in `Contents/Resources/licenses/kawpow-metal-LICENSE.txt`.
 - Built from source at the commit pinned in `scripts/build-app.sh`, with the small path and stdout changes in `scripts/patch_kawpow.py`.
 
 ## ethminer-m1
 
 - Project: https://github.com/gyf304/ethminer-m1, an Apple Silicon build of https://github.com/ethereum-mining/ethminer
-- License: GNU General Public License v3.0
+- License: GNU General Public License v3.0. The bundled copy of the license is in `Contents/Resources/licenses/ethminer-m1-LICENSE.txt`.
 - The bundled binary is the unmodified `v0.19.0-alpha.0-m1` release asset, pinned by SHA-256 in `scripts/build-app.sh`. Source code is available at https://github.com/gyf304/ethminer-m1.
 
 ## quantus-miner

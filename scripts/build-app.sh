@@ -12,7 +12,8 @@ XMRIG_VERSION="${XMRIG_VERSION:-6.26.0}"
 KAWPOW_REPO="${KAWPOW_REPO:-https://github.com/imperatormk/kawpow-metal.git}"
 KAWPOW_COMMIT="${KAWPOW_COMMIT:-e9f504773b8613188d0b303b4533504d866be47e}"
 # ethminer-m1 (GPL-3) publishes no checksums, so we pin the SHA-256 of the release binary.
-ETHMINER_URL="${ETHMINER_URL:-https://github.com/gyf304/ethminer-m1/releases/download/v0.19.0-alpha.0-m1/ethminer-m1}"
+ETHMINER_TAG="${ETHMINER_TAG:-v0.19.0-alpha.0-m1}"
+ETHMINER_URL="${ETHMINER_URL:-https://github.com/gyf304/ethminer-m1/releases/download/$ETHMINER_TAG/ethminer-m1}"
 ETHMINER_SHA256="${ETHMINER_SHA256:-f110b385931ea4a3d594e660b3f0db2c08705fe94bc3a2280be218cd08f43c6f}"
 # ErgoMetal (GPL-3.0, github.com/giffeler/ergometal): the author's notarized 2026-11-11 release, built from
 # commit f2c15f3. The author's site only serves the current release, so a newer upload changes the checksum;
@@ -66,6 +67,10 @@ rm -rf "$BUILD/xmrig"; mkdir -p "$BUILD/xmrig"
 tar -xzf "$CACHE/$XMRIG_TGZ" -C "$BUILD/xmrig"
 XMRIG_BIN="$(find "$BUILD/xmrig" -type f -name xmrig -perm -u+x | head -1)"
 [[ -n "$XMRIG_BIN" ]] || die "xmrig binary not found in archive"
+# XMRig's macOS archive has no license file; ship the GPL text from the same release tag.
+[[ -s "$CACHE/xmrig-LICENSE-$XMRIG_VERSION" ]] || \
+  curl -fsSL --retry 3 -o "$CACHE/xmrig-LICENSE-$XMRIG_VERSION" \
+    "https://raw.githubusercontent.com/xmrig/xmrig/v$XMRIG_VERSION/LICENSE" || die "couldn't fetch XMRig's license"
 
 # ---------------------------------------------------------------------------
 say "3/9  Building kawpow-metal @ ${KAWPOW_COMMIT:0:7} (Metal GPU miner)"
@@ -87,6 +92,9 @@ say "4/9  Fetching ethminer-m1 (OpenCL Ethash miner) and verifying its checksum"
 ACTUAL="$(shasum -a 256 "$CACHE/ethminer-m1" | awk '{print $1}')"
 [[ "$ACTUAL" == "$ETHMINER_SHA256" ]] || { rm -f "$CACHE/ethminer-m1"; die "ethminer-m1 checksum mismatch (expected $ETHMINER_SHA256, got $ACTUAL)"; }
 echo "checksum OK: $ACTUAL"
+[[ -s "$CACHE/ethminer-m1-LICENSE-$ETHMINER_TAG" ]] || \
+  curl -fsSL --retry 3 -o "$CACHE/ethminer-m1-LICENSE-$ETHMINER_TAG" \
+    "https://raw.githubusercontent.com/gyf304/ethminer-m1/$ETHMINER_TAG/LICENSE" || die "couldn't fetch ethminer-m1's license"
 
 # ---------------------------------------------------------------------------
 say "5/9  Building quantus-miner @ ${QUANTUS_COMMIT:0:7} with the pool patch (Quantus GPU miner)"
@@ -135,9 +143,9 @@ rm -rf "$BUILD/ergometal"; mkdir -p "$BUILD/ergometal"
 ditto -x -k "$EM_ZIP" "$BUILD/ergometal"
 EM_BIN="$BUILD/ergometal/ergometal"
 [[ -x "$EM_BIN" ]] || die "ergometal binary not found in its ZIP"
-[[ -f "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" ]] || \
-  curl -fL --retry 3 -o "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" \
-    "https://raw.githubusercontent.com/giffeler/ergometal/$ERGOMETAL_COMMIT/LICENSE"
+[[ -s "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" ]] || \
+  curl -fsSL --retry 3 -o "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" \
+    "https://raw.githubusercontent.com/giffeler/ergometal/$ERGOMETAL_COMMIT/LICENSE" || die "couldn't fetch ErgoMetal's license"
 echo "checksum OK: $ACTUAL"
 
 # ---------------------------------------------------------------------------
@@ -173,11 +181,17 @@ chmod +x "$APP/Contents/Resources/engines/xmrig/xmrig" "$APP/Contents/Resources/
 
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/licenses/MacDualMiner-LICENSE.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/licenses/"
-XMRIG_LICENSE="$(find "$BUILD/xmrig" -maxdepth 2 -iname 'LICENSE*' | head -1 || true)"
-[[ -n "$XMRIG_LICENSE" ]] && cp "$XMRIG_LICENSE" "$APP/Contents/Resources/licenses/XMRig-LICENSE.txt"
+cp "$CACHE/xmrig-LICENSE-$XMRIG_VERSION" "$APP/Contents/Resources/licenses/XMRig-LICENSE.txt"
+cp "$ROOT/scripts/licenses/kawpow-metal-LICENSE.txt" "$APP/Contents/Resources/licenses/kawpow-metal-LICENSE.txt"
+cp "$CACHE/ethminer-m1-LICENSE-$ETHMINER_TAG" "$APP/Contents/Resources/licenses/ethminer-m1-LICENSE.txt"
 cp "$QM/LICENSE" "$APP/Contents/Resources/licenses/quantus-miner-LICENSE.txt"
 cp "$XM/LICENSE" "$APP/Contents/Resources/licenses/xelis_miner-LICENSE.txt"
 cp "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" "$APP/Contents/Resources/licenses/ErgoMetal-LICENSE.txt"
+# Every bundled engine ships with its license; stop rather than package without one.
+for f in MacDualMiner-LICENSE.txt THIRD_PARTY_NOTICES.md XMRig-LICENSE.txt kawpow-metal-LICENSE.txt \
+         ethminer-m1-LICENSE.txt quantus-miner-LICENSE.txt xelis_miner-LICENSE.txt ErgoMetal-LICENSE.txt; do
+  [[ -s "$APP/Contents/Resources/licenses/$f" ]] || die "missing license file: $f"
+done
 
 # Ad-hoc sign: inner executables first, then the bundle.
 codesign --force --sign - "$APP/Contents/Resources/engines/xmrig/xmrig"
