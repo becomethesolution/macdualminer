@@ -562,3 +562,23 @@ final class PayoutRouteTests: XCTestCase {
         XCTAssertEqual(job?.login, "vincent/m5max")
     }
 }
+
+final class OptimizedModeTests: XCTestCase {
+    func testOptimizedModeIsOffByDefaultAndSurvivesOldSettingsFiles() throws {
+        XCTAssertFalse(MinerSettings().optimizedMode)
+        // A settings file from 0.5.7 or earlier has no optimizedMode key.
+        let old = try JSONSerialization.data(withJSONObject: ["startMiningOnLaunch": true])
+        let s = MinerSettings.load(from: old)
+        XCTAssertFalse(s.optimizedMode)
+        XCTAssertTrue(s.startMiningOnLaunch)
+        var on = MinerSettings(); on.optimizedMode = true
+        XCTAssertTrue(MinerSettings.load(from: try JSONEncoder().encode(on)).optimizedMode)
+    }
+
+    func testQuietIntervalsAreSlowerButKeepThermalAndBatteryPausesResponsive() {
+        XCTAssertGreaterThan(OptimizedMode.quietSensorInterval, OptimizedMode.normalSensorInterval)
+        XCTAssertGreaterThan(OptimizedMode.quietRuleInterval, OptimizedMode.normalRuleInterval)
+        // Heavy thermal pressure must last 20 s and battery power 15 s before a pause: still several samples.
+        XCTAssertLessThanOrEqual(OptimizedMode.quietSensorInterval, 7)
+    }
+}

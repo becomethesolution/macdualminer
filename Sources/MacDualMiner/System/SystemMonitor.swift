@@ -111,12 +111,13 @@ final class SystemMonitor {
         return (watts("SystemLoad"), watts("SystemPowerIn"))
     }
 
-    func start(isMining: @escaping @MainActor () -> Bool) {
+    func start(isMining: @escaping @MainActor () -> Bool,
+               interval: @escaping @MainActor () -> Double = { 2 }) {
         task?.cancel()
         task = Task { [weak self] in
             while !Task.isCancelled {
                 self?.sample(mining: isMining())
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: .seconds(interval()))
             }
         }
     }

@@ -168,6 +168,9 @@ struct MinerSettings: Codable, Equatable {
     var idleMinutes = 5
     var preventSleep = true
     var startMiningOnLaunch = false
+    /// Optimized Mode: menu bar only (no Dock icon), and while no MacDualMiner window is on screen the app
+    /// checks sensors and its rules less often, so as much of the chip as possible goes to the engines.
+    var optimizedMode = false
 
     /// EngineAlgo keys ("xmrig:RandomX") that "Benchmark this Mac" leaves out.
     var benchmarkExcluded: [String] = []

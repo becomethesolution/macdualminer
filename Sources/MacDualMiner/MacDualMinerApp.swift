@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = self.coordinator
         updates.start { coordinator.settings.checkForUpdates }
         AppAppearance.apply(coordinator.settings.appearance)
+        OptimizedMode.applyDockIcon(coordinator.settings.optimizedMode)
     }
 
     /// Keep mining from the menu bar when the window is closed.
@@ -115,6 +116,36 @@ enum EngineReaper {
         let text = pids.map(String.init).joined(separator: "\n")
         try? text.write(to: file, atomically: true, encoding: .utf8)
     }
+}
+
+/// Optimized Mode: no Dock icon, and slower background checks while nothing of the app is on screen.
+@MainActor
+enum OptimizedMode {
+    /// Seconds between sensor samples / rule checks: normal, and in Optimized Mode with no window on screen.
+    nonisolated static let normalSensorInterval = 2.0, quietSensorInterval = 6.0
+    nonisolated static let normalRuleInterval = 3.0, quietRuleInterval = 6.0
+
+    static func applyDockIcon(_ optimized: Bool) {
+        let policy: NSApplication.ActivationPolicy = optimized ? .accessory : .regular
+        guard NSApp.activationPolicy() != policy else { return }
+        NSApp.setActivationPolicy(policy)
+        // Switching policy can drop the open window behind other apps; bring it back.
+        if NSApp.windows.contains(where: { $0.isVisible && !isStatusItemWindow($0) }) { NSApp.activate() }
+    }
+
+    /// A MacDualMiner window (Dashboard, Settings or the open menu bar panel) that is actually visible.
+    static var anyWindowOnScreen: Bool {
+        NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized && $0.occlusionState.contains(.visible)
+                                 && !isStatusItemWindow($0) }
+    }
+
+    /// The menu bar icon itself lives in an always-visible status bar window; it doesn't count.
+    private static func isStatusItemWindow(_ window: NSWindow) -> Bool {
+        String(describing: type(of: window)).contains("StatusBar")
+    }
+
+    /// Quiet when Optimized Mode is on and nothing of the app is on screen.
+    static func isQuiet(_ settings: MinerSettings) -> Bool { settings.optimizedMode && !anyWindowOnScreen }
 }
 
 /// SwiftUI's preferredColorScheme doesn't reach the menu bar window, so the dark look is also set app-wide.

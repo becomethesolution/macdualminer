@@ -87,13 +87,20 @@ final class MiningCoordinator {
 
     init(store: SettingsStore) {
         self.store = store
-        system.start { [weak self] in self?.isMining ?? false }
+        system.start(isMining: { [weak self] in self?.isMining ?? false },
+                     interval: { [weak self] in
+                         guard let self else { return OptimizedMode.normalSensorInterval }
+                         return OptimizedMode.isQuiet(self.store.settings) ? OptimizedMode.quietSensorInterval
+                                                                           : OptimizedMode.normalSensorInterval
+                     })
         market.start { [weak self] in self?.store.settings ?? MinerSettings() }
         profit.start { [weak self] in self?.store.settings.switchCheckMinutes ?? 15 }
         loop = Task { [weak self] in
             while !Task.isCancelled {
                 self?.evaluate()
-                try? await Task.sleep(for: .seconds(3))
+                let quiet = self.map { OptimizedMode.isQuiet($0.store.settings) } ?? false
+                try? await Task.sleep(for: .seconds(quiet ? OptimizedMode.quietRuleInterval
+                                                          : OptimizedMode.normalRuleInterval))
             }
         }
         // One-time note for people upgrading from 0.4.4 or earlier, where losing devices sat idle by default.
