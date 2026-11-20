@@ -107,20 +107,38 @@ final class MiningCoordinator {
     }
 
     /// Start All Miners.
-    func start() { wantedDevices = Set(Device.allCases); lastSwitchCheck = nil; evaluate() }
+    func start() {
+        let before = wantedDevices
+        wantedDevices = Set(Device.allCases)
+        forgetIdlePlan(startedNow: wantedDevices.subtracting(before))
+        lastSwitchCheck = nil
+        evaluate()
+    }
     /// Stop All Miners.
     func stop() { wantedDevices = []; evaluate() }
     func toggle() { wantsMining ? stop() : start() }
 
     /// Start or stop one part of the chip.
     func start(_ device: Device) {
+        let before = wantedDevices
         wantedDevices.insert(device)
         // UselethMiner uses both parts of the chip: starting either side starts both.
         if let planned = activePlan.option(on: device) ?? previewOption(for: device), planned.engine.devices.count == 2 {
             wantedDevices.formUnion(planned.engine.devices)
         }
+        forgetIdlePlan(startedNow: wantedDevices.subtracting(before))
         lastSwitchCheck = nil
         evaluate()
+    }
+
+    /// Coins left in the plan for parts of the chip that weren't mining are only a leftover from the last run:
+    /// drop them so a part that is started now gets today's best coin straight away, instead of the old coin
+    /// plus the minimum run time.
+    private func forgetIdlePlan(startedNow: Set<Device>) {
+        guard settings.switchingMode == .auto, benchmarkOption == nil, !startedNow.isEmpty else { return }
+        let kept = activePlan.options.filter { $0.engine.devices.isDisjoint(with: startedNow) }
+        guard kept != activePlan.options else { return }
+        activePlan = MiningPlan(options: kept, netUSDPerDay: ProfitPlanner.value(of: kept, in: ranked))
     }
     func stop(_ device: Device) { wantedDevices.remove(device); lastSwitchCheck = nil; evaluate() }
     func toggle(_ device: Device) { wants(device) ? stop(device) : start(device) }

@@ -1,5 +1,10 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.7
+
+- **Starting a miner now picks today's best coin straight away.** With auto-switching on, starting the GPU (or CPU) after the miners had been stopped restarted the coin from the last run and then held it for the 20-minute minimum run time, even when another coin paid more. On an M5 Max the GPU came back on Ravencoin (losing $0.009/day) while Quantus was earning $0.021/day. Now the leftover coin is dropped when you press Start, so Quantus (or whatever Profit Check ranks best) starts right away. The minimum run time still applies once a coin is mining.
+- **XELIS on Kryptex tested.** Kryptex accepted 2 of 2 test shares from MacDualMiner's XELIS miner.
+
 ## What's new in 0.5.6
 
 Fixes from a 30-minute CPU + GPU test on an M5 Max MacBook Pro:
