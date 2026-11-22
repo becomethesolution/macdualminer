@@ -24,14 +24,27 @@ private struct GeneralSettings: View {
     @Environment(UpdateService.self) private var updates
     @Environment(UIState.self) private var uiState
     @Environment(\.openWindow) private var openWindow
+    @State private var confirmOptimizedMode = false
 
     var body: some View {
         @Bindable var store = coordinator.store
         Form {
             Section("Performance") {
-                Toggle("Optimized Mode – maximum performance & efficiency", isOn: $store.settings.optimizedMode)
+                // Turning it on asks first, so nobody is surprised when the Dock icon and menus go away.
+                Toggle("Optimized Mode – maximum performance & efficiency", isOn: Binding(
+                    get: { store.settings.optimizedMode },
+                    set: { on in
+                        if on && !store.settings.optimizedMode { confirmOptimizedMode = true }
+                        else { store.settings.optimizedMode = on }
+                    }))
                     .onChange(of: store.settings.optimizedMode) { _, on in OptimizedMode.applyDockIcon(on) }
-                Text("Once you close MacDualMiner's windows, it keeps mining from the menu bar only, with no Dock icon; the Dock icon comes back whenever a window is open. While no MacDualMiner window is on screen, the app also checks sensors and its rules every 6 seconds instead of every 2–3, so as much of the chip as possible goes to mining. Close the Dashboard to get the most out of it; open it again from the menu bar icon. The miners themselves already run as separate processes, so expect a small gain rather than a big jump in hashrate. Heat and power matter far more.")
+                    .alert("Turn on Optimized Mode?", isPresented: $confirmOptimizedMode) {
+                        Button("Turn On") { store.settings.optimizedMode = true }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text(OptimizedMode.confirmationMessage)
+                    }
+                Text("Once you close MacDualMiner's windows, it keeps mining from the menu bar only, with no Dock icon; the Dock icon comes back whenever a window is open. While no MacDualMiner window is on screen, the app also checks sensors and its rules every 6 seconds instead of every 2–3, so as much of the chip as possible goes to mining. Close the Dashboard to get the most out of it; open it again from the hammer icon in the menu bar. The miners themselves already run as separate processes, so expect a small gain rather than a big jump in hashrate. Heat and power matter far more.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Appearance") {

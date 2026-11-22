@@ -125,6 +125,17 @@ enum OptimizedMode {
     nonisolated static let normalSensorInterval = 2.0, quietSensorInterval = 6.0
     nonisolated static let normalRuleInterval = 3.0, quietRuleInterval = 6.0
 
+    /// Shown before Optimized Mode is turned on.
+    nonisolated static let confirmationMessage = """
+        When you close MacDualMiner's windows, it keeps mining in the background and its Dock icon and \
+        menu bar menus disappear.
+
+        To show the Dashboard again, click the hammer icon in the menu bar at the top right of your screen \
+        and choose Dashboard. The Dock icon comes back while a window is open.
+
+        To turn Optimized Mode off, open Settings from the same menu (the gear button).
+        """
+
     /// Optimized Mode is on (mirrors the setting; the Dock icon follows it).
     private static var enabled = false
     private static var observers: [NSObjectProtocol] = []

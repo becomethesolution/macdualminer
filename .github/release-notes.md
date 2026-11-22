@@ -3,6 +3,7 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
 ## What's new in 0.5.10
 
 - **Fixed: with Optimized Mode on, MacDualMiner's window couldn't be clicked.** Optimized Mode removed the Dock icon right at launch, which also removed the app's menu bar and stopped its windows from taking focus. Now the Dock icon and menus stay while any MacDualMiner window is open, and the app only switches to menu-bar-only once you close its windows. If you're stuck on 0.5.8 or 0.5.9, open Settings from the menu bar icon and turn Optimized Mode off, or just update.
+- **Optimized Mode now explains itself before it turns on.** Switching it on shows a short note: the Dock icon and menus disappear once you close the windows, and the Dashboard comes back from the hammer icon in the menu bar (Dashboard button), where Settings is too.
 
 ## What's new in 0.5.9
 

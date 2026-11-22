@@ -640,3 +640,13 @@ final class ErgoTests: XCTestCase {
         XCTAssertEqual(WalletValidator.check(tag: "ERG", address: "9f has spaces"), false)
     }
 }
+
+final class OptimizedModeMessageTests: XCTestCase {
+    func testConfirmationExplainsHowToGetTheDashboardBack() {
+        let m = OptimizedMode.confirmationMessage
+        XCTAssertTrue(m.contains("hammer icon in the menu bar"))
+        XCTAssertTrue(m.contains("Dashboard"))
+        XCTAssertTrue(m.contains("Dock icon"))
+        XCTAssertFalse(m.contains("\\"))   // line continuations joined, no stray backslashes
+    }
+}
