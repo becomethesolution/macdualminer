@@ -31,7 +31,7 @@ private struct GeneralSettings: View {
             Section("Performance") {
                 Toggle("Optimized Mode – maximum performance & efficiency", isOn: $store.settings.optimizedMode)
                     .onChange(of: store.settings.optimizedMode) { _, on in OptimizedMode.applyDockIcon(on) }
-                Text("Runs MacDualMiner from the menu bar only (no Dock icon). While no MacDualMiner window is on screen, the app also checks sensors and its rules every 6 seconds instead of every 2–3, so as much of the chip as possible goes to mining. Close the Dashboard to get the most out of it; open it again from the menu bar icon. The miners themselves already run as separate processes, so expect a small gain rather than a big jump in hashrate. Heat and power matter far more.")
+                Text("Once you close MacDualMiner's windows, it keeps mining from the menu bar only, with no Dock icon; the Dock icon comes back whenever a window is open. While no MacDualMiner window is on screen, the app also checks sensors and its rules every 6 seconds instead of every 2–3, so as much of the chip as possible goes to mining. Close the Dashboard to get the most out of it; open it again from the menu bar icon. The miners themselves already run as separate processes, so expect a small gain rather than a big jump in hashrate. Heat and power matter far more.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Appearance") {

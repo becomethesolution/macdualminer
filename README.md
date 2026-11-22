@@ -90,7 +90,7 @@ Measured on the M5 Max: XMRig does about 7.0–7.9 kH/s with the CPU alone (abou
   - The menu bar shows live net $/day and offers any better plan.
 - **Earnings tab:** live USD per hour, day, week, month and year for whatever is running. Electricity comes from the Mac's own power sensor (SMC `PSTR`) and, by default, counts only the extra watts above idle.
 - **Rules:** pause on battery, pause under serious thermal pressure, mine only when idle, keep the Mac awake while mining, start on launch, open at login.
-- **Optimized Mode** (Settings › General): runs from the menu bar only, with no Dock icon, and while no MacDualMiner window is on screen it checks sensors and rules every 6 s instead of every 2–3 s, leaving as much of the chip as possible to the miners.
+- **Optimized Mode** (Settings › General): once its windows are closed it runs from the menu bar only, with no Dock icon, and while no MacDualMiner window is on screen it checks sensors and rules every 6 s instead of every 2–3 s, leaving as much of the chip as possible to the miners.
 - **Robust:**
   - Engines restart with back-off if they crash.
   - Only the engines a change affects are restarted.

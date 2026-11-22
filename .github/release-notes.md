@@ -1,5 +1,9 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.10
+
+- **Fixed: with Optimized Mode on, MacDualMiner's window couldn't be clicked.** Optimized Mode removed the Dock icon right at launch, which also removed the app's menu bar and stopped its windows from taking focus. Now the Dock icon and menus stay while any MacDualMiner window is open, and the app only switches to menu-bar-only once you close its windows. If you're stuck on 0.5.8 or 0.5.9, open Settings from the menu bar icon and turn Optimized Mode off, or just update.
+
 ## What's new in 0.5.9
 
 - **Every bundled miner now ships with its license.** XMRig's macOS download has no license file, and neither the ethminer-m1 nor the kawpow-metal license was being copied into the app. The app now includes the GPL-3.0 licenses of XMRig and ethminer-m1 (from the exact versions bundled) and the MIT license kawpow-metal's README states, alongside the ones already there. The build now stops if any engine's license is missing. No changes to mining.

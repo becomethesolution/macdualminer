@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = self.coordinator
         updates.start { coordinator.settings.checkForUpdates }
         AppAppearance.apply(coordinator.settings.appearance)
-        OptimizedMode.applyDockIcon(coordinator.settings.optimizedMode)
+        OptimizedMode.applyDockIcon(coordinator.settings.optimizedMode, atLaunch: true)
     }
 
     /// Keep mining from the menu bar when the window is closed.
@@ -125,12 +125,49 @@ enum OptimizedMode {
     nonisolated static let normalSensorInterval = 2.0, quietSensorInterval = 6.0
     nonisolated static let normalRuleInterval = 3.0, quietRuleInterval = 6.0
 
-    static func applyDockIcon(_ optimized: Bool) {
-        let policy: NSApplication.ActivationPolicy = optimized ? .accessory : .regular
+    /// Optimized Mode is on (mirrors the setting; the Dock icon follows it).
+    private static var enabled = false
+    private static var observers: [NSObjectProtocol] = []
+
+    /// Turns Optimized Mode's Dock behaviour on or off. The Dock icon is only hidden while no MacDualMiner
+    /// window is open: an app without a Dock icon also loses its menu bar and can't reliably take focus,
+    /// so hiding it while a window is in use left windows that couldn't be clicked (0.5.8–0.5.9).
+    static func applyDockIcon(_ optimized: Bool, atLaunch: Bool = false) {
+        enabled = optimized
+        installObservers()
+        if atLaunch {
+            // The Dashboard window may not exist yet; decide once it has had a chance to open.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { MainActor.assumeIsolated { updateDockIcon() } }
+        } else {
+            updateDockIcon()
+        }
+    }
+
+    /// Regular app (Dock icon, menu bar) while any window is open; menu-bar-only once they're all closed.
+    static func updateDockIcon() {
+        let policy: NSApplication.ActivationPolicy = (enabled && !anyAppWindowOpen) ? .accessory : .regular
         guard NSApp.activationPolicy() != policy else { return }
         NSApp.setActivationPolicy(policy)
-        // Switching policy can drop the open window behind other apps; bring it back.
-        if NSApp.windows.contains(where: { $0.isVisible && !isStatusItemWindow($0) }) { NSApp.activate() }
+        if policy == .regular, anyAppWindowOpen { NSApp.activate() }
+    }
+
+    /// Dashboard or Settings open (not minimized). Menu bar panels and the status item don't count.
+    static var anyAppWindowOpen: Bool {
+        NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized && $0.canBecomeMain && !isStatusItemWindow($0) }
+    }
+
+    private static func installObservers() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        let names: [Notification.Name] = [NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification,
+                                          NSWindow.willCloseNotification, NSWindow.didMiniaturizeNotification,
+                                          NSWindow.didDeminiaturizeNotification]
+        for name in names {
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
+                // After a close the window is still visible during the notification: check on the next turn.
+                DispatchQueue.main.async { MainActor.assumeIsolated { updateDockIcon() } }
+            })
+        }
     }
 
     /// A MacDualMiner window (Dashboard, Settings or the open menu bar panel) that is actually visible.
