@@ -24,7 +24,6 @@ private struct GeneralSettings: View {
     @Environment(UpdateService.self) private var updates
     @Environment(UIState.self) private var uiState
     @Environment(\.openWindow) private var openWindow
-    @State private var confirmOptimizedMode = false
 
     var body: some View {
         @Bindable var store = coordinator.store
@@ -34,11 +33,12 @@ private struct GeneralSettings: View {
                 Toggle("Optimized Mode – maximum performance & efficiency", isOn: Binding(
                     get: { store.settings.optimizedMode },
                     set: { on in
-                        if on && !store.settings.optimizedMode { confirmOptimizedMode = true }
+                        if on && !store.settings.optimizedMode { uiState.confirmOptimizedMode = true }
                         else { store.settings.optimizedMode = on }
                     }))
                     .onChange(of: store.settings.optimizedMode) { _, on in OptimizedMode.applyDockIcon(on) }
-                    .alert("Turn on Optimized Mode?", isPresented: $confirmOptimizedMode) {
+                    .alert("Turn on Optimized Mode?", isPresented: Binding(get: { uiState.confirmOptimizedMode },
+                                                                         set: { uiState.confirmOptimizedMode = $0 })) {
                         Button("Turn On") { store.settings.optimizedMode = true }
                         Button("Cancel", role: .cancel) {}
                     } message: {

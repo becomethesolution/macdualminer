@@ -29,6 +29,8 @@ final class UIState {
     var setupPayout: SetupPayout = .unmineable
     /// "Copy my results" was pressed (changes the button label).
     var resultsCopied = false
+    /// The "Turn on Optimized Mode?" confirmation is showing.
+    var confirmOptimizedMode = false
 }
 
 enum SetupPayout: String, CaseIterable, Identifiable {
