@@ -22,6 +22,7 @@ struct DashboardView: View {
                         DeviceRow(device: .cpu)
                         Divider().padding(.vertical, 6)
                         DeviceRow(device: .gpu)
+                        ChargerWarning()
                     }
                 }
                 PowerEarningsChart()
@@ -298,8 +299,23 @@ private struct DeviceRow: View {
                                        : "\(device.label) mining is turned off in Settings › Engines")
         }
         lossNote(option: option)
+        thermalNote
         }
         .padding(.vertical, 4)
+    }
+
+    /// Shown under the GPU while it's eased off for heat.
+    @ViewBuilder
+    private var thermalNote: some View {
+        let t = coordinator.thermal
+        if device == .gpu, coordinator.settings.pauseOnThermalPressure, coordinator.wants(.gpu),
+           !t.paused, t.scale < 0.999 {
+            Label("Eased to \(t.percent)% of its power level for heat. It steps back up 20% every 3 minutes once thermal pressure is below Heavy.",
+                  systemImage: "thermometer.medium")
+                .font(.caption)
+                .foregroundStyle(Theme.accent)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// Shown under a started device that is mining at a loss – mining continues, this just says so.
@@ -710,6 +726,28 @@ struct SwitchingBanner: View {
     }
 }
 
+
+/// Shown while mining when the Mac draws more than the charger supplies, so the battery drains.
+private struct ChargerWarning: View {
+    @Environment(MiningCoordinator.self) private var coordinator
+
+    var body: some View {
+        let sys = coordinator.system
+        if coordinator.isMining, !sys.onBattery, let covering = sys.batteryCoveringWatts,
+           covering >= ChargerWarningText.minimumWatts {
+            VStack(alignment: .leading, spacing: 4) {
+                Divider().padding(.vertical, 6)
+                Label(ChargerWarningText.message(chargerWatts: sys.charger?.watts, coveringWatts: covering),
+                      systemImage: "battery.25percent")
+                    .font(.callout)
+                    .foregroundStyle(Theme.accent)
+                    .fixedSize(horizontal: false, vertical: true)
+                LinkNotice(text: "Is your charger really giving full power? How to check…",
+                           systemImage: "powerplug", url: CommunityLinks.chargerGuide)
+            }
+        }
+    }
+}
 
 /// A short warning that opens a guide on cryptominingonmacs.com when clicked.
 private struct LinkNotice: View {

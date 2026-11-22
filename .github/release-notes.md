@@ -1,5 +1,11 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.11
+
+- **Heat: MacDualMiner now eases off instead of stopping.** Until now, when macOS reported Heavy thermal pressure for 20 seconds, all mining paused for at least 3 minutes. On a hot MacBook that meant a minute of mining, three minutes idle, over and over. Now the GPU first steps down to 80% of its power level, then another 20% each minute it stays Heavy, down to 40%. It only pauses if the Mac is still at Heavy at 40% (or if only the CPU is mining). Once the Mac has cooled for 3 minutes it steps back up 20% at a time. The Dashboard shows a note under the GPU while it's eased off, and every step is in the log. The setting is now called "Ease off under heavy thermal pressure" (Settings › Rules).
+- **A warning when your charger can't keep up.** If the Mac draws more power while mining than the charger supplies, the Dashboard now says so under Devices, with the charger's wattage, what the Mac is drawing and how much the battery is covering. This usually means a hub, a dock or a low-wattage cable is holding the charger back.
+- **Hot runs no longer lower a coin's hashrate in Profit Check.** MacDualMiner already skipped learning hashrates while macOS was throttling, but the minutes right after a thermal pause (pressure back to Normal, chip still slow) were counted. Those made Quantus look about 30% slower than it is. Now nothing is learned until the Mac has been cool for 5 minutes. If a coin's number already looks low, re-run its benchmark in Profit Check while the Mac is cool.
+
 ## What's new in 0.5.10
 
 - **Fixed: with Optimized Mode on, MacDualMiner's window couldn't be clicked.** Optimized Mode removed the Dock icon right at launch, which also removed the app's menu bar and stopped its windows from taking focus. Now the Dock icon and menus stay while any MacDualMiner window is open, and the app only switches to menu-bar-only once you close its windows. If you're stuck on 0.5.8 or 0.5.9, open Settings from the menu bar icon and turn Optimized Mode off, or just update.

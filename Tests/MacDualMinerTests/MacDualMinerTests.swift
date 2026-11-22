@@ -650,3 +650,65 @@ final class OptimizedModeMessageTests: XCTestCase {
         XCTAssertFalse(m.contains("\\"))   // line continuations joined, no stray backslashes
     }
 }
+
+final class ThermalGovernorTests: XCTestCase {
+    private let t0 = Date(timeIntervalSince1970: 1_000_000)
+    private func at(_ s: TimeInterval) -> Date { t0.addingTimeInterval(s) }
+
+    func testEasesOffStepByStepBeforePausing() {
+        var g = ThermalGovernor()
+        XCTAssertNil(g.update(now: at(0), heavy: true, canEaseGPU: true))
+        XCTAssertNil(g.update(now: at(10), heavy: true, canEaseGPU: true))          // brief spikes are ignored
+        XCTAssertEqual(g.update(now: at(20), heavy: true, canEaseGPU: true), .eased(percent: 80))
+        XCTAssertNil(g.update(now: at(50), heavy: true, canEaseGPU: true))          // waits a minute per step
+        XCTAssertEqual(g.update(now: at(80), heavy: true, canEaseGPU: true), .eased(percent: 60))
+        XCTAssertEqual(g.update(now: at(140), heavy: true, canEaseGPU: true), .eased(percent: 40))
+        XCTAssertFalse(g.paused)
+        XCTAssertEqual(g.update(now: at(200), heavy: true, canEaseGPU: true), .paused)  // still Heavy at 40 %
+        XCTAssertTrue(g.paused)
+        XCTAssertNil(g.update(now: at(260), heavy: true, canEaseGPU: true))
+    }
+
+    func testCPUOnlyMiningPausesLikeBefore() {
+        var g = ThermalGovernor()
+        _ = g.update(now: at(0), heavy: true, canEaseGPU: false)
+        XCTAssertEqual(g.update(now: at(20), heavy: true, canEaseGPU: false), .paused)
+        XCTAssertEqual(g.scale, 1)
+        XCTAssertNil(g.update(now: at(30), heavy: false, canEaseGPU: false))
+        XCTAssertEqual(g.update(now: at(210), heavy: false, canEaseGPU: false), .resumed(percent: 100))
+        XCTAssertFalse(g.isEasedOrPaused)
+    }
+
+    func testStepsBackUpAfterCooling() {
+        var g = ThermalGovernor()
+        _ = g.update(now: at(0), heavy: true, canEaseGPU: true)
+        _ = g.update(now: at(20), heavy: true, canEaseGPU: true)                    // 80 %
+        _ = g.update(now: at(80), heavy: true, canEaseGPU: true)                    // 60 %
+        XCTAssertNil(g.update(now: at(90), heavy: false, canEaseGPU: true))
+        XCTAssertNil(g.update(now: at(200), heavy: false, canEaseGPU: true))        // 3 min not up yet
+        XCTAssertEqual(g.update(now: at(270), heavy: false, canEaseGPU: true), .raised(percent: 80))
+        XCTAssertNil(g.update(now: at(300), heavy: false, canEaseGPU: true))
+        XCTAssertEqual(g.update(now: at(450), heavy: false, canEaseGPU: true), .raised(percent: 100))
+        XCTAssertFalse(g.isEasedOrPaused)
+        XCTAssertNil(g.update(now: at(900), heavy: false, canEaseGPU: true))
+    }
+
+    func testHeavyAgainWhileCoolingRestartsTheCoolClock() {
+        var g = ThermalGovernor()
+        _ = g.update(now: at(0), heavy: true, canEaseGPU: true)
+        _ = g.update(now: at(20), heavy: true, canEaseGPU: true)                    // 80 %
+        _ = g.update(now: at(30), heavy: false, canEaseGPU: true)
+        _ = g.update(now: at(150), heavy: true, canEaseGPU: true)                   // Heavy again, short
+        _ = g.update(now: at(160), heavy: false, canEaseGPU: true)
+        XCTAssertNil(g.update(now: at(250), heavy: false, canEaseGPU: true))        // only 90 s cool
+        XCTAssertEqual(g.update(now: at(340), heavy: false, canEaseGPU: true), .raised(percent: 100))
+    }
+
+    func testChargerWarningWording() {
+        let m = ChargerWarningText.message(chargerWatts: 79, coveringWatts: 41.4)
+        XCTAssertTrue(m.contains("giving 79 W"))
+        XCTAssertTrue(m.contains("about 120 W"))
+        XCTAssertTrue(m.contains("other 41 W"))
+        XCTAssertTrue(ChargerWarningText.message(chargerWatts: nil, coveringWatts: 12).contains("about 12 W more"))
+    }
+}

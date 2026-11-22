@@ -53,12 +53,17 @@ final class MiningCoordinator {
     @ObservationIgnored private var sleepActivity: NSObjectProtocol?
     @ObservationIgnored private var lastLiveRecord: [EngineAlgo: Date] = [:]
     @ObservationIgnored private var lastPowerRecord: [EngineAlgo: Date] = [:]
-    /// Thermal pause with hysteresis. 0.5.5 stopped the miners the moment pressure touched Heavy and restarted
-    /// them as soon as it fell back a step, so a hot laptop cycled every ~2 minutes (Ravencoin never got past
-    /// its DAG). Now Heavy must last 20 s to pause, and mining resumes only after 3 minutes below Heavy.
-    @ObservationIgnored private var heavySince: Date?
-    @ObservationIgnored private var coolSince: Date?
-    private(set) var thermalPaused = false
+    /// Heavy thermal pressure: ease the GPU off step by step, pause only as a last resort (see ThermalGovernor).
+    private(set) var thermal = ThermalGovernor()
+    var thermalPaused: Bool { thermal.paused }
+    /// Last time the Mac was hot (thermal pressure Moderate or worse, or eased/paused for heat). Hashrates and
+    /// watts aren't learned until it has been cool for a while: right after a thermal pause the pressure reads
+    /// Normal again while the chip is still slow, and those minutes made Quantus look 30 % slower than it is.
+    @ObservationIgnored private var lastHotAt: Date?
+    private static let coolBeforeLearning: TimeInterval = 300
+    private var cooledDownLongEnough: Bool {
+        lastHotAt.map { Date().timeIntervalSince($0) >= Self.coolBeforeLearning } ?? true
+    }
     /// Battery pause needs 15 s on battery in a row: an overloaded charger (a 140 W adapter under 150 W of
     /// mining) can make macOS report battery power for a moment while still plugged in.
     @ObservationIgnored private var onBatterySince: Date?
@@ -307,11 +312,13 @@ final class MiningCoordinator {
         }
 
         // GPU power level → duty cycle (CPU power level is applied as a thread count at start).
-        kawpow.process.dutyCycle = s.gpuPowerFactor
-        ethminer.process.dutyCycle = s.gpuPowerFactor
-        useleth.process.dutyCycle = s.gpuPowerFactor
-        quantus.process.dutyCycle = s.gpuPowerFactor
-        ergometal.process.dutyCycle = s.gpuPowerFactor
+        // Eased for heat: the GPU power level is scaled down for a while (ThermalGovernor).
+        let gpuDuty = s.gpuPowerFactor * (s.pauseOnThermalPressure ? thermal.scale : 1)
+        kawpow.process.dutyCycle = gpuDuty
+        ethminer.process.dutyCycle = gpuDuty
+        useleth.process.dutyCycle = gpuDuty
+        quantus.process.dutyCycle = gpuDuty
+        ergometal.process.dutyCycle = gpuDuty
         xmrig.process.dutyCycle = 1
         xelis.process.dutyCycle = 1
 
@@ -458,27 +465,26 @@ final class MiningCoordinator {
     }
 
     private func updateThermalPause() {
+        if system.isThermallyLimited || thermal.isEasedOrPaused { lastHotAt = Date() }
         guard settings.pauseOnThermalPressure, wantsMining else {
-            thermalPaused = false; heavySince = nil; coolSince = nil; return
+            if thermal.isEasedOrPaused { thermal.reset() }
+            return
         }
-        let now = Date()
-        if system.thermalLevel >= .heavy {
-            coolSince = nil
-            if heavySince == nil { heavySince = now }
-            if !thermalPaused, now.timeIntervalSince(heavySince!) >= 20 {
-                thermalPaused = true
-                log("Paused – thermal pressure \(system.thermalLabel.lowercased()); resumes after 3 min below Heavy")
-            }
-        } else {
-            heavySince = nil
-            if thermalPaused {
-                if coolSince == nil { coolSince = now }
-                if now.timeIntervalSince(coolSince!) >= 180 {
-                    thermalPaused = false
-                    coolSince = nil
-                    log("Resumed – thermal pressure back to \(system.thermalLabel.lowercased())")
-                }
-            }
+        // Only the GPU miners can be eased without a restart (their power level is a duty cycle).
+        let canEaseGPU = engines.contains { $0.isMining && $0.kind.devices == [.gpu] }
+        switch thermal.update(now: Date(), heavy: system.thermalLevel >= .heavy, canEaseGPU: canEaseGPU) {
+        case .eased(let pct)?:
+            log("Heavy thermal pressure – easing the GPU to \(pct)% of its power level")
+        case .paused?:
+            log("Paused – thermal pressure \(system.thermalLabel.lowercased()); resumes after 3 min below Heavy")
+        case .resumed(let pct)?:
+            log("Resumed – thermal pressure back to \(system.thermalLabel.lowercased())"
+                + (pct < 100 ? ", GPU at \(pct)% and stepping back up" : ""))
+        case .raised(let pct)?:
+            log(pct >= 100 ? "Cooled down – GPU back to its full power level"
+                           : "Cooling down – GPU up to \(pct)% of its power level")
+        case nil:
+            break
         }
     }
 
@@ -542,7 +548,7 @@ final class MiningCoordinator {
     /// looks profitable while stopped and loses money once running, and auto mode keeps restarting it.
     private func learnLivePower() {
         guard benchmarkOption == nil, settings.powerSource != .manual, system.idleBaselineWatts != nil,
-              !system.isThermallyLimited, !system.onBattery,
+              !system.isThermallyLimited, cooledDownLongEnough, !system.onBattery,
               engines.filter(\.isMining).count == 1 else { return }
         let watts = allocatedWatts
         let cpuF = settings.cpuPowerFactor, gpuF = settings.gpuPowerFactor
@@ -570,7 +576,7 @@ final class MiningCoordinator {
     /// a hot M5 Max mining Ravencoin fell from ~35–46 to ~12 MH/s, and learning that would make the
     /// Profit Check rank the coin as if this Mac were that slow.
     private func recordLiveBenchmarks() {
-        guard benchmarkOption == nil, !system.isThermallyLimited, !system.onBattery,
+        guard benchmarkOption == nil, !system.isThermallyLimited, cooledDownLongEnough, !system.onBattery,
               engines.filter(\.isMining).count == 1 else { return }
         let watts = allocatedWatts
         for e in engines {

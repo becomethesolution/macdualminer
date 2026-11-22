@@ -492,14 +492,15 @@ private struct RulesSettings: View {
         Form {
             Section("When to mine") {
                 Toggle("Pause on battery power", isOn: $store.settings.pauseOnBattery)
-                Toggle("Pause under heavy thermal pressure", isOn: $store.settings.pauseOnThermalPressure)
+                Toggle("Ease off under heavy thermal pressure", isOn: $store.settings.pauseOnThermalPressure)
+                    .help("When macOS reports Heavy thermal pressure, the GPU steps down 20% at a time (to 40% at most) and steps back up once the Mac has cooled. Mining pauses only if that isn't enough.")
                 Toggle("Only mine while I'm away", isOn: $store.settings.idleOnly)
                 if store.settings.idleOnly {
                     Stepper("Start after \(store.settings.idleMinutes) min without keyboard/mouse",
                             value: $store.settings.idleMinutes, in: 1...120)
                 }
                 Toggle("Keep the Mac awake while mining", isOn: $store.settings.preventSleep)
-                Text("Mining keeps the chip hot and the fans busy, which adds wear over time, especially to a laptop battery. Pausing on battery and under thermal pressure, and a lower power level in Settings › Engines, reduce it. You can watch the chip temperature on the Dashboard.")
+                Text("Mining keeps the chip hot and the fans busy, which adds wear over time, especially to a laptop battery. Pausing on battery, easing off under thermal pressure (the GPU steps down 20% at a time and only pauses if that isn't enough), and a lower power level in Settings › Engines reduce it. You can watch the chip temperature on the Dashboard.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section("Startup") {
