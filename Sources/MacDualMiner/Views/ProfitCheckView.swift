@@ -132,6 +132,26 @@ struct ProfitCheckView: View {
             Text(verbatim: "Not mineable with the bundled engines: " + CoinCatalog.unsupported.map { "\($0.tag) (\($0.algorithmName)) – \($0.reason)" }.joined(separator: "; "))
                 .fixedSize(horizontal: false, vertical: true)
             Text("Hashrates marked cryptominingonmacs.com are reference results for your chip until this Mac is benchmarked or has mined for 5 minutes. Click one to see the test it comes from.")
+            if !coordinator.benchmarks.results.isEmpty {
+                // Always available, not only in the one-time banner after the first benchmark: the forum's
+                // results thread collects hashrate and efficiency from every kind of Mac.
+                HStack(spacing: 8) {
+                    Button {
+                        let pb = NSPasteboard.general
+                        pb.clearContents()
+                        pb.setString(coordinator.shareableResults(), forType: .string)
+                        uiState.resultsCopied = true
+                        Task { try? await Task.sleep(for: .seconds(2)); uiState.resultsCopied = false }
+                    } label: {
+                        Label(uiState.resultsCopied ? "Copied" : "Copy my results",
+                              systemImage: uiState.resultsCopied ? "checkmark" : "doc.on.doc")
+                    }
+                    Button("Share them on cryptominingonmacs.com") { CommunityLinks.open(CommunityLinks.hashrateThread) }
+                        .buttonStyle(.link)
+                    Text("Model, chip, hashrate and efficiency only – no wallet, username or Mac name.")
+                }
+                .padding(.top, 4)
+            }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -213,9 +233,16 @@ private struct ProfitRow: View {
                     Text(r.estimate.source.label).font(.caption).lineLimit(1)
                         .foregroundStyle(r.estimate.source == .reference ? Theme.accent : Color.secondary)
                 }
+                // Efficiency only for this Mac's own measurements: reference results from other Macs
+                // don't carry a comparable power reading.
+                if r.estimate.source != .reference && r.estimate.source != .none, let w = r.estimate.watts, w >= 1 {
+                    Text(Format.efficiency(hashrate: r.estimate.total, watts: w))
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                }
             }
             .frame(width: ProfitColumns.hashrate, alignment: .leading)
-            .help(r.estimate.note ?? "")
+            .help((r.estimate.note.map { $0 + "\n" } ?? "")
+                  + "Efficiency is hashrate per watt the miner adds above the Mac's idle power – the number to compare across Macs.")
 
             Text(r.coinsPerDay > 0 ? Format.coins(r.coinsPerDay, ticker: r.option.coinTag) : "—")
                 .monospacedDigit().lineLimit(1)

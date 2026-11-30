@@ -1,5 +1,10 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.12
+
+- **Mining efficiency in Profit Check.** Every coin this Mac has benchmarked or mined now shows its efficiency under the hashrate: hashrate per watt the miner adds above the Mac's idle power (for example "2.12 MH/s per W"). That's the number that makes an M1 comparable to an M5, or a MacBook to a Mac Studio. It's only shown for this Mac's own measurements, never for reference results from other Macs.
+- **Share your results any time.** "Copy my results" now sits at the bottom of Profit Check whenever this Mac has a benchmark, not only in the one-time banner after the first one. The copied text includes efficiency, and still has no wallet, username or Mac name. Paste it into the [hashrate thread on cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=172) to help build the M1–M5 comparison.
+
 ## What's new in 0.5.11
 
 - **Heat: MacDualMiner now eases off instead of stopping.** Until now, when macOS reported Heavy thermal pressure for 20 seconds, all mining paused for at least 3 minutes. On a hot MacBook that meant a minute of mining, three minutes idle, over and over. Now the GPU first steps down to 80% of its power level, then another 20% each minute it stays Heavy, down to 40%. It only pauses if the Mac is still at Heavy at 40% (or if only the CPU is mining). Once the Mac has cooled for 3 minutes it steps back up 20% at a time. The Dashboard shows a note under the GPU while it's eased off, and every step is in the log. The setting is now called "Ease off under heavy thermal pressure" (Settings › Rules).

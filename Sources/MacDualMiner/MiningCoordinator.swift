@@ -710,7 +710,7 @@ final class MiningCoordinator {
             let hashrate = b.cpuHashrate * cpuF + b.gpuHashrate * gpuF
             var line = "- \(option.engine.displayName) · \(option.coinTag) (\(row.algorithm.rawValue), \(option.engine.deviceLabel)): \(Format.hashrate(hashrate))"
             if let w = b.watts.map({ scaledWatts($0, kind: option.engine, cpu: cpuF, gpu: gpuF) }), w > 0 {
-                line += " · ~\(Int(w.rounded())) W above idle"
+                line += " · ~\(Int(w.rounded())) W above idle · \(Format.efficiency(hashrate: hashrate, watts: w))"
             }
             line += " · net \(Format.usd(row.netUSDPerDay))/day"
             lines.append(line)

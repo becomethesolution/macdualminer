@@ -119,6 +119,13 @@ enum Format {
         return String(format: value >= 100 ? "%.0f %@" : "%.2f %@", value, units[index])
     }
 
+    /// Mining efficiency: hashrate per watt the miner adds above idle ("2.12 MH/s per W").
+    /// "—" without a power reading – an estimate would make Macs look comparable when they aren't measured.
+    static func efficiency(hashrate hs: Double, watts: Double?) -> String {
+        guard hs > 0, let watts, watts >= 1, watts.isFinite else { return "—" }
+        return hashrate(hs / watts) + " per W"
+    }
+
     static func usd(_ value: Double?) -> String {
         guard var value, value.isFinite else { return "—" }
         if abs(value) < 0.00005 { value = 0 }   // no "−$0.0000"

@@ -712,3 +712,16 @@ final class ThermalGovernorTests: XCTestCase {
         XCTAssertTrue(ChargerWarningText.message(chargerWatts: nil, coveringWatts: 12).contains("about 12 W more"))
     }
 }
+
+final class EfficiencyFormatTests: XCTestCase {
+    func testHashratePerWatt() {
+        XCTAssertEqual(Format.efficiency(hashrate: 106_000_000, watts: 50), "2.12 MH/s per W")
+        XCTAssertEqual(Format.efficiency(hashrate: 3_000, watts: 12), "250 H/s per W")
+    }
+
+    func testNoEfficiencyWithoutAPowerReading() {
+        XCTAssertEqual(Format.efficiency(hashrate: 106_000_000, watts: nil), "—")
+        XCTAssertEqual(Format.efficiency(hashrate: 106_000_000, watts: 0.4), "—")
+        XCTAssertEqual(Format.efficiency(hashrate: 0, watts: 50), "—")
+    }
+}
