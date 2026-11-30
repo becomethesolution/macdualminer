@@ -58,7 +58,7 @@ final class MiningCoordinator {
     var thermalPaused: Bool { thermal.paused }
     /// Last time the Mac was hot (thermal pressure Moderate or worse, or eased/paused for heat). Hashrates and
     /// watts aren't learned until it has been cool for a while: right after a thermal pause the pressure reads
-    /// Normal again while the chip is still slow, and those minutes made Quantus look 30 % slower than it is.
+    /// Normal again while the chip is still slow, and those minutes could make a coin look slower than it is.
     @ObservationIgnored private var lastHotAt: Date?
     private static let coolBeforeLearning: TimeInterval = 300
     private var cooledDownLongEnough: Bool {
