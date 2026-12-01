@@ -36,7 +36,7 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 
 - Project: https://github.com/giffeler/ergometal, an independent Swift + Metal Autolykos v2 (Ergo) miner for Apple Silicon by gekko
 - License: GNU General Public License v3.0. The bundled copy of the license is in `Contents/Resources/licenses/ErgoMetal-LICENSE.txt`.
-- Bundled unchanged: the author's notarized 2026-11-11 release executable (Developer ID signature kept), checked against the SHA-256 pinned in `scripts/build-app.sh`. Its matching source is commit `f2c15f333915bd62a3626708a61e5b4ef7e89aef` of the project above. MacDualMiner runs it with its optional donation left off.
+- Bundled unchanged: the author's notarized 2026-11-21 release executable (Developer ID signature kept), checked against the SHA-256 pinned in `scripts/build-app.sh`. Its matching source is commit `63c2cf92e8bfee600398fc34b5d9bc8fecc79691` of the project above. MacDualMiner runs it with its optional donation left off.
 
 ## UselethMiner (not bundled)
 

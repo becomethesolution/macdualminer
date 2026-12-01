@@ -15,13 +15,13 @@ KAWPOW_COMMIT="${KAWPOW_COMMIT:-e9f504773b8613188d0b303b4533504d866be47e}"
 ETHMINER_TAG="${ETHMINER_TAG:-v0.19.0-alpha.0-m1}"
 ETHMINER_URL="${ETHMINER_URL:-https://github.com/gyf304/ethminer-m1/releases/download/$ETHMINER_TAG/ethminer-m1}"
 ETHMINER_SHA256="${ETHMINER_SHA256:-f110b385931ea4a3d594e660b3f0db2c08705fe94bc3a2280be218cd08f43c6f}"
-# ErgoMetal (GPL-3.0, github.com/giffeler/ergometal): the author's notarized 2026-11-11 release, built from
-# commit f2c15f3. The author's site only serves the current release, so a newer upload changes the checksum;
-# the verified ZIP is kept in the build cache, and a mismatch stops the build rather than bundling an
-# unchecked binary.
+# ErgoMetal (GPL-3.0, github.com/giffeler/ergometal): the author's notarized 2026-11-21 release, built from
+# commit 63c2cf9 (Releases/2026-11-21.md lists this archive SHA-256; same Developer ID, team W4KKT72RUX).
+# The author's site only serves the current release, so a newer upload changes the checksum; the verified
+# ZIP is kept in the build cache, and a mismatch stops the build rather than bundling an unchecked binary.
 ERGOMETAL_URL="${ERGOMETAL_URL:-https://ios.gekko.de/apps/ergometal/download}"
-ERGOMETAL_SHA256="${ERGOMETAL_SHA256:-f4fe0335383658fba870a525a5341907e915b7e61dc481442dea7bcfe0c8a266}"
-ERGOMETAL_COMMIT="${ERGOMETAL_COMMIT:-f2c15f333915bd62a3626708a61e5b4ef7e89aef}"
+ERGOMETAL_SHA256="${ERGOMETAL_SHA256:-cc7c40bb8ea38509d0372488d2e7446e912ffc7f4ef1eb20717115687b509455}"
+ERGOMETAL_COMMIT="${ERGOMETAL_COMMIT:-63c2cf92e8bfee600398fc34b5d9bc8fecc79691}"
 # The official Quantus miner (Apache-2.0), pinned, with MacDualMiner's pool (stratum) patch applied.
 QUANTUS_REPO="${QUANTUS_REPO:-https://github.com/Quantus-Network/quantus-miner.git}"
 QUANTUS_COMMIT="${QUANTUS_COMMIT:-8e2d27219c93567fca67bf049f52882f6c87df35}"
@@ -133,7 +133,7 @@ if [[ ! -f "$EM_ZIP" ]]; then
   ACTUAL="$(shasum -a 256 "$EM_ZIP.part" | awk '{print $1}')"
   if [[ "$ACTUAL" != "$ERGOMETAL_SHA256" ]]; then
     rm -f "$EM_ZIP.part"
-    die "ErgoMetal checksum mismatch (expected $ERGOMETAL_SHA256, got $ACTUAL). The author has probably published a new release: check its notes on github.com/giffeler/ergometal, then update ERGOMETAL_SHA256 and ERGOMETAL_COMMIT."
+    die "ErgoMetal checksum mismatch (expected $ERGOMETAL_SHA256, got $ACTUAL). The ErgoMetal author has probably published a new release, so this MacDualMiner checkout can't verify it yet. Run 'git pull' and build again (MacDualMiner updates the checksum after checking each new ErgoMetal release); if it still fails, please open an issue. Advanced: check the release notes in github.com/giffeler/ergometal/tree/main/Releases and pass ERGOMETAL_SHA256=<archive SHA-256> ERGOMETAL_COMMIT=<matching commit> to this script."
   fi
   mv "$EM_ZIP.part" "$EM_ZIP"
 fi
