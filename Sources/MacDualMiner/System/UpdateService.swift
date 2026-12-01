@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import Observation
 import AppKit
 
@@ -97,6 +98,12 @@ final class UpdateService {
                       (bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) == info.version
                 else { throw InstallError("the download isn't MacDualMiner \(info.version)") }
                 try Self.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
+                // Once MacDualMiner is signed with a Developer ID, only accept updates signed by the same team,
+                // so a tampered or look-alike download can't replace it. Ad-hoc builds (no team) accept any
+                // validly signed update, which is how they move up to the signed releases.
+                if let team = SigningInfo.teamIdentifier(of: current), SigningInfo.teamIdentifier(of: app) != team {
+                    throw InstallError("the download isn't signed by MacDualMiner's developer (team \(team))")
+                }
                 // Verified above, so drop any quarantine flag: otherwise macOS translocates it again.
                 try? Self.run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", app.path])
                 return app
@@ -149,5 +156,17 @@ enum Translocation {
               let original = unsafeBitCast(origSym, to: OriginalPath.self)(url as CFURL, nil)?.takeRetainedValue()
         else { return url }
         return original as URL
+    }
+}
+
+/// Reads the Developer ID team of a signed app ("ABCDE12345"); nil for ad-hoc or unsigned code.
+enum SigningInfo {
+    static func teamIdentifier(of url: URL) -> String? {
+        var code: SecStaticCode?
+        guard SecStaticCodeCreateWithPath(url as CFURL, [], &code) == errSecSuccess, let code else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any] else { return nil }
+        return dict[kSecCodeInfoTeamIdentifier as String] as? String
     }
 }

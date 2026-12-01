@@ -193,13 +193,24 @@ for f in MacDualMiner-LICENSE.txt THIRD_PARTY_NOTICES.md XMRig-LICENSE.txt kawpo
   [[ -s "$APP/Contents/Resources/licenses/$f" ]] || die "missing license file: $f"
 done
 
-# Ad-hoc sign: inner executables first, then the bundle.
-codesign --force --sign - "$APP/Contents/Resources/engines/xmrig/xmrig"
-codesign --force --sign - "$APP/Contents/Resources/engines/kawpow/kawpow-metal"
-codesign --force --sign - "$APP/Contents/Resources/engines/ethminer/ethminer-m1"
-codesign --force --sign - "$APP/Contents/Resources/engines/quantus/quantus-miner"
-codesign --force --sign - "$APP/Contents/Resources/engines/xelis/xelis_miner"
-codesign --force --sign - "$APP"
+# Signing: inner executables first, then the bundle.
+#  - Default: ad-hoc ("-"), as before – the app works but macOS asks people to right-click → Open once.
+#  - With SIGN_IDENTITY="Developer ID Application: … (TEAMID)" (from `security find-identity -v -p codesigning`):
+#    Developer ID + Hardened Runtime + secure timestamp, which notarization requires. Only XMRig gets the JIT
+#    entitlements it needs; ErgoMetal keeps its author's own Developer ID signature and notarization.
+ENT="$ROOT/scripts/entitlements"
+ENGINES=("$APP/Contents/Resources/engines/kawpow/kawpow-metal" "$APP/Contents/Resources/engines/ethminer/ethminer-m1"
+         "$APP/Contents/Resources/engines/quantus/quantus-miner" "$APP/Contents/Resources/engines/xelis/xelis_miner")
+if [[ -n "${SIGN_IDENTITY:-}" ]]; then
+  SIGN=(codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY")
+  "${SIGN[@]}" --entitlements "$ENT/miner-jit.entitlements" "$APP/Contents/Resources/engines/xmrig/xmrig"
+  for e in "${ENGINES[@]}"; do "${SIGN[@]}" "$e"; done
+  "${SIGN[@]}" --entitlements "$ENT/app.entitlements" "$APP"
+else
+  codesign --force --sign - "$APP/Contents/Resources/engines/xmrig/xmrig"
+  for e in "${ENGINES[@]}"; do codesign --force --sign - "$e"; done
+  codesign --force --sign - "$APP"
+fi
 codesign --verify --deep --strict "$APP"
 
 # ---------------------------------------------------------------------------
@@ -207,6 +218,18 @@ say "9/9  Packaging"
 ZIP="$BUILD/MacDualMiner-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
+# Notarization (needs SIGN_IDENTITY): NOTARY_PROFILE is a keychain profile created once with
+#   xcrun notarytool store-credentials MacDualMiner --apple-id <id> --team-id <TEAMID>
+# Apple checks the ZIP, then the ticket is stapled to the app so it opens offline too, and the ZIP is rebuilt.
+if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+  [[ -n "${SIGN_IDENTITY:-}" ]] || die "NOTARY_PROFILE needs SIGN_IDENTITY (a Developer ID Application certificate)"
+  say "     Notarizing with Apple (usually a few minutes)"
+  xcrun notarytool submit "$ZIP" --keychain-profile "$NOTARY_PROFILE" --wait || die "notarization failed – see: xcrun notarytool log <submission-id> --keychain-profile $NOTARY_PROFILE"
+  xcrun stapler staple "$APP" || die "couldn't staple the notarization ticket"
+  spctl --assess --type execute --verbose "$APP" || die "Gatekeeper still rejects the app after notarization"
+  rm -f "$ZIP"
+  ditto -c -k --keepParent "$APP" "$ZIP"
+fi
 echo "App: $APP"
 echo "Zip: $ZIP"
 
