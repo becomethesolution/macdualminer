@@ -196,13 +196,9 @@ net        = Σ USD − power      (then × 3,600 / 86,400 / 604,800 / 2,629,800
 
 These are expected values. Actual pool payouts vary with luck and difficulty swings, and pools hold coins until you reach their minimum payout.
 
-## Coming next
+## External GPU (eGPU) mining – on hold
 
-### External GPU (eGPU) mining – planned, testers wanted
-
-Apple approved Tiny Corp's [TinyGPU](https://docs.tinygrad.org/tinygpu/) driver in March 2026, so an Apple Silicon Mac can now use an external **AMD RDNA 3+** or **NVIDIA Ampere+** card over Thunderbolt or USB4. It's compute-only (no Metal, OpenCL or CUDA on the external card), so none of today's GPU miners can use it. The plan is a new miner that runs on tinygrad, starting with Quantus, and if it's worth it, the external GPU becomes a third device next to the CPU and GPU, with its own Start button, power slider and Profit Check ranking.
-
-Nothing ships until it's been tested on real hardware, and results will be posted on [cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=170). **Have an external GPU enclosure with a supported card?** Comment on [issue #1](https://github.com/becomethesolution/macdualminer/issues/1) – you'd be a great first tester.
+Apple approved Tiny Corp's [TinyGPU](https://docs.tinygrad.org/tinygpu/) driver in March 2026, so an Apple Silicon Mac can use an external **AMD RDNA 3+** or **NVIDIA Ampere+** card over Thunderbolt or USB4. It only works through Tiny Corp's tinygrad (no Metal, OpenCL or CUDA), so no existing miner can use it. eGPU mining is on hold until a miner can run on an eGPU on a Mac. Follow [issue #1](https://github.com/becomethesolution/macdualminer/issues/1) for updates.
 
 ## Notes & limitations
 
