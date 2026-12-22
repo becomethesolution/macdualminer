@@ -4,7 +4,7 @@
 #   scripts/build-app.sh            → build/MacDualMiner.app (+ build/MacDualMiner-<version>.zip)
 #   INSTALL=1 scripts/build-app.sh  → also copies the app to /Applications
 #
-# Requirements: Apple Silicon Mac, macOS 15+, Xcode or Xcode Command Line Tools (swift, git, python3),
+# Requirements: Apple Silicon Mac, macOS 15+, Xcode or Xcode Command Line Tools (swift, clang, git, python3),
 #               and Rust (https://rustup.rs) for the Quantus and XELIS miners.
 set -euo pipefail
 
@@ -28,6 +28,11 @@ QUANTUS_COMMIT="${QUANTUS_COMMIT:-8e2d27219c93567fca67bf049f52882f6c87df35}"
 # The official XELIS miner (BSD-3), pinned, with MacDualMiner's pool (stratum) patch applied.
 XELIS_REPO="${XELIS_REPO:-https://github.com/xelis-project/xelis-blockchain.git}"
 XELIS_COMMIT="${XELIS_COMMIT:-db59b5c246ab0e40386d6c241dcd77f0aea84b10}"
+# ccminer (GPL-3.0), Monkins1010's Verus CPU miner, ARM branch (NEON, VerusHash 2.2 and 2.3), pinned, with
+# MacDualMiner's macOS build patch: a hand-written config header and CommonCrypto in place of OpenSSL, so it
+# builds with the Command Line Tools alone.
+VERUS_REPO="${VERUS_REPO:-https://github.com/monkins1010/ccminer.git}"
+VERUS_COMMIT="${VERUS_COMMIT:-68ba26261385f3b4a579d33fbcde551b0d90c079}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build"
@@ -47,12 +52,12 @@ command -v cargo >/dev/null || die "cargo not found – install Rust: curl --pro
 mkdir -p "$CACHE"
 
 # ---------------------------------------------------------------------------
-say "1/9  Building MacDualMiner $VERSION (release)"
+say "1/10  Building MacDualMiner $VERSION (release)"
 swift build --package-path "$ROOT" -c release --arch arm64 --product MacDualMiner
 APP_BIN="$(swift build --package-path "$ROOT" -c release --arch arm64 --show-bin-path)/MacDualMiner"
 
 # ---------------------------------------------------------------------------
-say "2/9  Fetching XMRig $XMRIG_VERSION (macOS arm64) and verifying its checksum"
+say "2/10  Fetching XMRig $XMRIG_VERSION (macOS arm64) and verifying its checksum"
 XMRIG_TGZ="xmrig-$XMRIG_VERSION-macos-arm64.tar.gz"
 XMRIG_URL="https://github.com/xmrig/xmrig/releases/download/v$XMRIG_VERSION"
 [[ -f "$CACHE/$XMRIG_TGZ" ]] || curl -fL --retry 3 -o "$CACHE/$XMRIG_TGZ" "$XMRIG_URL/$XMRIG_TGZ"
@@ -73,7 +78,7 @@ XMRIG_BIN="$(find "$BUILD/xmrig" -type f -name xmrig -perm -u+x | head -1)"
     "https://raw.githubusercontent.com/xmrig/xmrig/v$XMRIG_VERSION/LICENSE" || die "couldn't fetch XMRig's license"
 
 # ---------------------------------------------------------------------------
-say "3/9  Building kawpow-metal @ ${KAWPOW_COMMIT:0:7} (Metal GPU miner)"
+say "3/10  Building kawpow-metal @ ${KAWPOW_COMMIT:0:7} (Metal GPU miner)"
 KP="$BUILD/kawpow-src"
 if [[ ! -d "$KP/.git" ]]; then
   git clone --quiet "$KAWPOW_REPO" "$KP"
@@ -87,7 +92,7 @@ KP_BIN="$(swift build --package-path "$KP" -c release --arch arm64 --show-bin-pa
 [[ -x "$KP_BIN" ]] || die "kawpow-metal build failed"
 
 # ---------------------------------------------------------------------------
-say "4/9  Fetching ethminer-m1 (OpenCL Ethash miner) and verifying its checksum"
+say "4/10  Fetching ethminer-m1 (OpenCL Ethash miner) and verifying its checksum"
 [[ -f "$CACHE/ethminer-m1" ]] || curl -fL --retry 3 -o "$CACHE/ethminer-m1" "$ETHMINER_URL"
 ACTUAL="$(shasum -a 256 "$CACHE/ethminer-m1" | awk '{print $1}')"
 [[ "$ACTUAL" == "$ETHMINER_SHA256" ]] || { rm -f "$CACHE/ethminer-m1"; die "ethminer-m1 checksum mismatch (expected $ETHMINER_SHA256, got $ACTUAL)"; }
@@ -97,7 +102,7 @@ echo "checksum OK: $ACTUAL"
     "https://raw.githubusercontent.com/gyf304/ethminer-m1/$ETHMINER_TAG/LICENSE" || die "couldn't fetch ethminer-m1's license"
 
 # ---------------------------------------------------------------------------
-say "5/9  Building quantus-miner @ ${QUANTUS_COMMIT:0:7} with the pool patch (Quantus GPU miner)"
+say "5/10  Building quantus-miner @ ${QUANTUS_COMMIT:0:7} with the pool patch (Quantus GPU miner)"
 QM="$BUILD/quantus-src"
 if [[ ! -d "$QM/.git" ]]; then
   git clone --quiet "$QUANTUS_REPO" "$QM"
@@ -111,7 +116,7 @@ QM_BIN="$QM/target/release/quantus-miner"
 [[ -x "$QM_BIN" ]] || die "quantus-miner build failed"
 
 # ---------------------------------------------------------------------------
-say "6/9  Building xelis_miner @ ${XELIS_COMMIT:0:7} with the pool patch (XELIS CPU miner)"
+say "6/10  Building xelis_miner @ ${XELIS_COMMIT:0:7} with the pool patch (XELIS CPU miner)"
 XM="$BUILD/xelis-src"
 if [[ ! -d "$XM/.git" ]]; then
   git init --quiet "$XM"
@@ -126,7 +131,37 @@ XM_BIN="$XM/target/release/xelis_miner"
 [[ -x "$XM_BIN" ]] || die "xelis_miner build failed"
 
 # ---------------------------------------------------------------------------
-say "7/9  Fetching ErgoMetal (Metal Ergo miner, notarized release) and verifying its checksum"
+say "7/10  Building ccminer (Verus) @ ${VERUS_COMMIT:0:7} with the macOS patch (Verus CPU miner)"
+VM="$BUILD/verus-src"
+if [[ ! -d "$VM/.git" ]]; then
+  git init --quiet "$VM"
+  git -C "$VM" config core.autocrlf false   # the patch keeps the source's Windows line endings
+  git -C "$VM" remote add origin "$VERUS_REPO"
+fi
+git -C "$VM" fetch --quiet --depth 1 origin "$VERUS_COMMIT"
+git -C "$VM" checkout --quiet --force FETCH_HEAD
+git -C "$VM" clean -fdqx
+git -C "$VM" apply "$ROOT/scripts/verus-macos.patch"
+VO="$BUILD/verus-obj"
+rm -rf "$VO"; mkdir -p "$VO"
+# The source list and flags of the project's Makefile.am (ARM), with clang and the macOS SDK's libcurl.
+VFLAGS=(-O3 -mcpu=apple-m1 -mmacosx-version-min=13.0 -D_REENTRANT -flax-vector-conversions -fno-strict-aliasing -w
+        -I"$VM/macos" -I"$VM" -I"$VM/compat/jansson")
+VERUS_C=(crc32.c verus/haraka_portable.c verus/haraka.c
+         compat/jansson/{dump,error,hashtable,load,memory,pack_unpack,strbuffer,strconv,utf,value}.c)
+VERUS_CXX=(ccminer.cpp pools.cpp util.cpp bench.cpp api.cpp hashlog.cpp stats.cpp sysinfos.cpp bignum.cpp
+           equi/equi-stratum.cpp verus/verusscan.cpp verus/verus_clhash_portable.cpp verus/verus_multi.cpp)
+pids=()
+for f in "${VERUS_C[@]}"; do clang -std=gnu17 "${VFLAGS[@]}" -c "$VM/$f" -o "$VO/${f//\//_}.o" & pids+=($!); done
+for f in "${VERUS_CXX[@]}"; do clang++ -std=gnu++17 "${VFLAGS[@]}" -c "$VM/$f" -o "$VO/${f//\//_}.o" & pids+=($!); done
+for p in "${pids[@]}"; do wait "$p" || die "ccminer (Verus) didn't compile – see the error above"; done
+clang++ -mmacosx-version-min=13.0 -o "$VO/ccminer" "$VO"/*.o -lcurl
+VM_BIN="$VO/ccminer"
+[[ -x "$VM_BIN" ]] || die "ccminer (Verus) build failed"
+"$VM_BIN" --version >/dev/null || die "the ccminer (Verus) build doesn't start"
+
+# ---------------------------------------------------------------------------
+say "8/10  Fetching ErgoMetal (Metal Ergo miner, notarized release) and verifying its checksum"
 EM_ZIP="$CACHE/ergometal-$ERGOMETAL_SHA256.zip"
 if [[ ! -f "$EM_ZIP" ]]; then
   curl -fL --retry 3 -o "$EM_ZIP.part" "$ERGOMETAL_URL"
@@ -149,11 +184,12 @@ EM_BIN="$BUILD/ergometal/ergometal"
 echo "checksum OK: $ACTUAL"
 
 # ---------------------------------------------------------------------------
-say "8/9  Assembling $APP"
+say "9/10  Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/engines/xmrig" "$APP/Contents/Resources/engines/kawpow" \
          "$APP/Contents/Resources/engines/ethminer" "$APP/Contents/Resources/engines/quantus" \
          "$APP/Contents/Resources/engines/xelis" "$APP/Contents/Resources/engines/ergometal" \
+         "$APP/Contents/Resources/engines/verus" \
          "$APP/Contents/Resources/licenses"
 cp "$APP_BIN" "$APP/Contents/MacOS/MacDualMiner"
 sed "s/__VERSION__/$VERSION/g" "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
@@ -173,11 +209,12 @@ cp "$KP/Sources/KawpowShader.metal.template" "$APP/Contents/Resources/engines/ka
 cp "$CACHE/ethminer-m1" "$APP/Contents/Resources/engines/ethminer/ethminer-m1"
 cp "$QM_BIN" "$APP/Contents/Resources/engines/quantus/quantus-miner"
 cp "$XM_BIN" "$APP/Contents/Resources/engines/xelis/xelis_miner"
+cp "$VM_BIN" "$APP/Contents/Resources/engines/verus/ccminer"
 # Keeps the author's Developer ID signature and notarization (not re-signed below).
 ditto "$EM_BIN" "$APP/Contents/Resources/engines/ergometal/ergometal"
 chmod +x "$APP/Contents/Resources/engines/xmrig/xmrig" "$APP/Contents/Resources/engines/kawpow/kawpow-metal" \
          "$APP/Contents/Resources/engines/ethminer/ethminer-m1" "$APP/Contents/Resources/engines/quantus/quantus-miner" \
-         "$APP/Contents/Resources/engines/xelis/xelis_miner"
+         "$APP/Contents/Resources/engines/xelis/xelis_miner" "$APP/Contents/Resources/engines/verus/ccminer"
 
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/licenses/MacDualMiner-LICENSE.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/licenses/"
@@ -186,10 +223,13 @@ cp "$ROOT/scripts/licenses/kawpow-metal-LICENSE.txt" "$APP/Contents/Resources/li
 cp "$CACHE/ethminer-m1-LICENSE-$ETHMINER_TAG" "$APP/Contents/Resources/licenses/ethminer-m1-LICENSE.txt"
 cp "$QM/LICENSE" "$APP/Contents/Resources/licenses/quantus-miner-LICENSE.txt"
 cp "$XM/LICENSE" "$APP/Contents/Resources/licenses/xelis_miner-LICENSE.txt"
+cp "$VM/LICENSE.txt" "$APP/Contents/Resources/licenses/ccminer-verus-LICENSE.txt"
+cp "$ROOT/scripts/licenses/ccminer-verus-components.txt" "$APP/Contents/Resources/licenses/ccminer-verus-components.txt"
 cp "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" "$APP/Contents/Resources/licenses/ErgoMetal-LICENSE.txt"
 # Every bundled engine ships with its license; stop rather than package without one.
 for f in MacDualMiner-LICENSE.txt THIRD_PARTY_NOTICES.md XMRig-LICENSE.txt kawpow-metal-LICENSE.txt \
-         ethminer-m1-LICENSE.txt quantus-miner-LICENSE.txt xelis_miner-LICENSE.txt ErgoMetal-LICENSE.txt; do
+         ethminer-m1-LICENSE.txt quantus-miner-LICENSE.txt xelis_miner-LICENSE.txt ErgoMetal-LICENSE.txt \
+         ccminer-verus-LICENSE.txt ccminer-verus-components.txt; do
   [[ -s "$APP/Contents/Resources/licenses/$f" ]] || die "missing license file: $f"
 done
 
@@ -200,7 +240,8 @@ done
 #    entitlements it needs; ErgoMetal keeps its author's own Developer ID signature and notarization.
 ENT="$ROOT/scripts/entitlements"
 ENGINES=("$APP/Contents/Resources/engines/kawpow/kawpow-metal" "$APP/Contents/Resources/engines/ethminer/ethminer-m1"
-         "$APP/Contents/Resources/engines/quantus/quantus-miner" "$APP/Contents/Resources/engines/xelis/xelis_miner")
+         "$APP/Contents/Resources/engines/quantus/quantus-miner" "$APP/Contents/Resources/engines/xelis/xelis_miner"
+         "$APP/Contents/Resources/engines/verus/ccminer")
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   SIGN=(codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY")
   "${SIGN[@]}" --entitlements "$ENT/miner-jit.entitlements" "$APP/Contents/Resources/engines/xmrig/xmrig"
@@ -214,7 +255,7 @@ fi
 codesign --verify --deep --strict "$APP"
 
 # ---------------------------------------------------------------------------
-say "9/9  Packaging"
+say "10/10  Packaging"
 ZIP="$BUILD/MacDualMiner-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"

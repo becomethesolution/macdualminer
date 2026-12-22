@@ -1,0 +1,2 @@
+# Keep the Windows line endings the Verus patch needs (it patches files that use CRLF).
+scripts/verus-macos.patch -text

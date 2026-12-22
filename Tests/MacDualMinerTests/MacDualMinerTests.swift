@@ -641,6 +641,85 @@ final class ErgoTests: XCTestCase {
     }
 }
 
+final class VerusTests: XCTestCase {
+    func testVerusCoinPoolsAndArguments() throws {
+        let coin = try XCTUnwrap(CoinCatalog.coin("VRSC"))
+        XCTAssertEqual(coin.algorithm, .verusHash)
+        XCTAssertEqual(coin.algorithm.rawValue, "VerusHash")   // WhatToMine's algorithm name in cpu.json
+        XCTAssertEqual(coin.engines, [.verus])
+        XCTAssertEqual(coin.pools.map(\.address), ["na.luckpool.net:3956", "eu.luckpool.net:3956", "ap.luckpool.net:3956"])
+        XCTAssertFalse(CoinCatalog.unsupported.contains { $0.tag == "VRSC" })
+        XCTAssertEqual(EngineKind.verus.devices, [.cpu])
+        XCTAssertEqual(EngineKind.verus.devFeePercent, 0)
+        XCTAssertEqual(MiningOption(engine: .verus, coinTag: "VRSC").engineAlgo, EngineAlgo(.verus, .verusHash))
+
+        // A made-up address in the right format (R + 33 base58 characters).
+        let address = "R" + String(repeating: "x", count: 33)
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.wallets = ["VRSC": address]
+        let option = MiningOption(engine: .verus, coinTag: "VRSC")
+        XCTAssertNil(s.readinessProblem(option))
+        let job = try XCTUnwrap(s.job(for: option))
+        XCTAssertEqual(job.poolAddress, "na.luckpool.net:3956")
+        XCTAssertEqual(job.login, address + ".m5max")
+        XCTAssertEqual(VerusController.arguments(for: job, threads: 18),
+                       ["-a", "verus", "-o", "stratum+tcp://na.luckpool.net:3956", "-u", address + ".m5max", "-p", "x",
+                        "-t", "18", "-b", "0", "--no-color"])
+        // LuckPool would give a mistyped address's work away, so a malformed one isn't mined.
+        s.wallets = ["VRSC": "RVerusAddr"]
+        XCTAssertEqual(s.readinessProblem(option), "That isn't a Verus address (R… or i…, 34 characters)")
+        // A custom pool typed with its scheme is passed as it is.
+        var custom = job
+        custom.poolAddress = "stratum+tcp://pool.example:9999"
+        XCTAssertEqual(VerusController.arguments(for: custom, threads: 0)[3], "stratum+tcp://pool.example:9999")
+        XCTAssertEqual(VerusController.arguments(for: custom, threads: 0)[9], "1")
+    }
+
+    @MainActor func testVerusSumsThreadRatesAndCountsShares() {
+        let v = VerusController()
+        v.parse("[2026-12-22 15:33:51] Starting on stratum+tcp://na.luckpool.net:3956")
+        XCTAssertEqual(v.phase, "Connecting to pool…")
+        v.parse("[2026-12-22 15:33:52] verus block 4373114, diff 3416.502")
+        XCTAssertEqual(v.phase, "Got work – starting to hash")
+        // One thread (the default when not started): ccminer labels the only thread "GPU #0".
+        v.parse("[2026-12-22 15:33:56] GPU #0: (null), 1.21 MH/s")
+        XCTAssertEqual(v.displayHashrate ?? 0, 1_210_000, accuracy: 1)
+        XCTAssertEqual(v.phase, "Mining")
+        v.parse("[2026-12-22 15:34:10] accepted: 4/5 (80.00%), 1.20 MH/s (yes!)")
+        XCTAssertEqual(v.acceptedShares, 4)
+        XCTAssertEqual(v.rejectedShares, 1)
+        v.parse("[2026-12-22 15:34:11] reject reason: low difficulty share")
+        XCTAssertEqual(v.rejectedShares, 1)
+        v.parse("[2026-12-22 15:35:00] Stratum authentication failed (Invalid address)")
+        XCTAssertTrue(v.phase.contains("check your VRSC address"))
+        v.parse("[2026-12-22 15:35:30] Stratum connection failed: Couldn't resolve host name")
+        XCTAssertEqual(v.phase, "Disconnected from pool – reconnecting")
+    }
+
+    @MainActor func testVerusWaitsForEveryThreadBeforeRecordingTheTotal() {
+        let v = VerusController()
+        v.expectedThreads = 2
+        v.parse("[2026-12-22 15:33:56] CPU T0: Verus Hashing. (null), 1.50 MH/s")
+        XCTAssertNil(v.displayHashrate)
+        XCTAssertEqual(v.phase, "Mining")
+        v.parse("[2026-12-22 15:33:56] CPU T1: Verus Hashing. (null), 950.25 kH/s")
+        XCTAssertEqual(v.displayHashrate ?? 0, 2_450_250, accuracy: 1)
+        v.parse("[2026-12-22 15:33:59] CPU T0: Verus Hashing. (null), 1.60 MH/s")
+        XCTAssertEqual(v.displayHashrate ?? 0, 2_550_250, accuracy: 1)
+    }
+
+    func testVerusAddressCheck() {
+        let r = "R" + String(repeating: "a", count: 33)
+        XCTAssertEqual(WalletValidator.check(tag: "VRSC", address: r), true)
+        XCTAssertEqual(WalletValidator.check(tag: "VRSC", address: "i" + String(repeating: "B", count: 33)), true)
+        XCTAssertEqual(WalletValidator.check(tag: "VRSC", address: "zs1" + String(repeating: "q", count: 75)), true)
+        XCTAssertEqual(WalletValidator.check(tag: "VRSC", address: String(r.dropLast())), false)   // 33 characters
+        XCTAssertEqual(WalletValidator.check(tag: "VRSC", address: "R" + String(repeating: "0", count: 33)), false)  // 0 isn't base58
+        XCTAssertEqual(WalletValidator.check(tag: "VRSC", address: "0x" + String(repeating: "a", count: 40)), false)
+    }
+}
+
 final class OptimizedModeMessageTests: XCTestCase {
     func testConfirmationExplainsHowToGetTheDashboardBack() {
         let m = OptimizedMode.confirmationMessage

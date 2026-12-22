@@ -1,6 +1,6 @@
 # MacDualMiner – macOS Crypto Miner for Apple Silicon
 
-MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1, M2, M3, M4 and M5). It's a lightweight native app that mines on **both halves of an Apple Silicon chip at once**, with a **NiceHash-like style and interface**: one big Start button, live profitability, per-device controls and automatic switching to the most profitable coin. It runs on any M1–M5 Mac with macOS 15 or later and is tuned for the **M5 Max**. It runs four engines and **automatically picks the most profitable coin for each part of the chip**.
+MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1, M2, M3, M4 and M5). It's a lightweight native app that mines on **both halves of an Apple Silicon chip at once**, with a **NiceHash-like style and interface**: one big Start button, live profitability, per-device controls and automatic switching to the most profitable coin. It runs on any M1–M5 Mac with macOS 15 or later and is tuned for the **M5 Max**. It bundles seven open-source mining engines (plus optional UselethMiner) and **automatically picks the most profitable coin for each part of the chip**.
 
 **Full guide with screenshots, setup and real M5 Max results:** [MacDualMiner on cryptominingonmacs.com](https://cryptominingonmacs.com/viewtopic.php?t=170)
 
@@ -11,6 +11,7 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
 | [ethminer-m1](https://github.com/gyf304/ethminer-m1) | GPU (OpenCL) | Ethash | EthereumPoW, OctaSpace, QuarkChain | Bundled (release binary, pinned SHA-256) |
 | [quantus-miner](https://github.com/Quantus-Network/quantus-miner) | GPU (Metal via wgpu) | QPoW | Quantus | Bundled (built from a pinned commit with MacDualMiner's pool patch) |
 | [xelis_miner](https://github.com/xelis-project/xelis-blockchain) | CPU | XelisHash v3 | XELIS | Bundled (built from a pinned commit with MacDualMiner's pool patch) |
+| [ccminer (Verus)](https://github.com/monkins1010/ccminer/tree/ARM) | CPU | VerusHash 2.2 / 2.3 | Verus | Bundled (built from a pinned commit with MacDualMiner's macOS build patch) |
 | [ErgoMetal](https://github.com/giffeler/ergometal) | GPU (Metal) | Autolykos v2 | Ergo | Bundled (author's notarized release, pinned SHA-256; needs macOS 26.5 and 16 GB) |
 | [UselethMiner](https://github.com/Chainfire/UselethMiner) | CPU + GPU | Ethash | EthereumPoW | Optional in-app download (closed source, 1% fee) |
 
@@ -148,8 +149,9 @@ The build script:
 4. Downloads **ethminer-m1** and checks it against a pinned SHA-256.
 5. Clones the official **quantus-miner** at a pinned commit, applies `scripts/quantus-pool.patch` (adds pool mining) and builds it with Cargo. This step needs Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y`.
 6. Builds the official **xelis_miner** the same way, with `scripts/xelis-pool.patch` (adds pool mining).
-7. Downloads the notarized **ErgoMetal** release and checks it against a pinned SHA-256.
-8. Assembles `MacDualMiner.app` with the engines in `Contents/Resources/engines/`, ad-hoc code-signs it, and zips it.
+7. Clones Monkins1010's **ccminer** (the Verus CPU miner, ARM branch) at a pinned commit, applies `scripts/verus-macos.patch` (a config header, and Apple's CommonCrypto in place of OpenSSL, so it builds with the Command Line Tools alone) and compiles it with clang.
+8. Downloads the notarized **ErgoMetal** release and checks it against a pinned SHA-256.
+9. Assembles `MacDualMiner.app` with the engines in `Contents/Resources/engines/`, ad-hoc code-signs it, and zips it.
 
 Override the pinned versions with environment variables, e.g. `XMRIG_VERSION=6.26.0 KAWPOW_COMMIT=<sha> scripts/build-app.sh`.
 
@@ -215,7 +217,7 @@ Sources/MacDualMiner/
   MiningCoordinator.swift    Start/stop, auto-switching, pause rules, benchmarks, power allocation, earnings
   Model/CoinCatalog.swift    Coins per algorithm, engines, pool presets
   Model/ReferenceHashrates   cryptominingonmacs.com results per chip
-  Engines/                   MinerProcess (runner + GPU duty cycle), XMRig, kawpow, ethminer, UselethMiner, Quantus, XELIS, ErgoMetal, installer
+  Engines/                   MinerProcess (runner + GPU duty cycle), XMRig, kawpow, ethminer, UselethMiner, Quantus, XELIS, Verus, ErgoMetal, installer
   Earnings/                  Earnings maths, WhatToMine data, profit planner
   System/                    SMC power sensor, battery, thermal, idle time
   Views/                     Dashboard, Profit Check, Earnings, Logs, Settings, menu bar
@@ -223,6 +225,7 @@ scripts/build-app.sh         Fetch + verify + build engines, assemble .app
 scripts/patch_kawpow.py      Makes kawpow-metal bundle-friendly
 scripts/quantus-pool.patch   Adds pool (stratum) mining to the official Quantus miner
 scripts/xelis-pool.patch     Adds pool (XELIS stratum) mining to the official XELIS miner
+scripts/verus-macos.patch    Lets Monkins1010's Verus miner (ccminer) build on macOS without OpenSSL or autotools
 scripts/release.sh           build on this Mac, save to ~/Desktop/BUILDZ/MacDualMiner Builds, publish the GitHub release
 ```
 

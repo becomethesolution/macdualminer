@@ -1,5 +1,9 @@
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1–M5). It mines on the CPU and GPU, ranks coins by profit after electricity and switches automatically. [Full guide with screenshots](https://cryptominingonmacs.com/viewtopic.php?t=170).
 
+## What's new in 0.5.13
+
+- **Verus (VRSC) on the CPU.** MacDualMiner now bundles [ccminer](https://github.com/monkins1010/ccminer/tree/ARM), the Verus CPU miner by Monkins1010 (ARM version). It mines both VerusHash 2.2 and the new VerusHash 2.3 (Verus switched on December 4, 2026) and takes no fee. There's no ready-made macOS build of it, so MacDualMiner builds it from source with a small macOS build patch ([the patch](https://github.com/becomethesolution/macdualminer/blob/main/scripts/verus-macos.patch)). The mining code is unchanged. It mines on LuckPool (North America, Europe or Asia, 1% fee). You need a Verus address (`R…`, from Verus Desktop or Verus Mobile). Verus is CPU-only: VerusHash is built for CPUs, and on Apple GPUs it runs several times slower than on the CPU. Beta.
+
 ## What's new in 0.5.12
 
 - **Mining efficiency in Profit Check.** Every coin this Mac has benchmarked or mined now shows its efficiency under the hashrate: hashrate per watt the miner adds above the Mac's idle power (for example "2.12 MH/s per W"). That's the number that makes an M1 comparable to an M5, or a MacBook to a Mac Studio. It's only shown for this Mac's own measurements, never for reference results from other Macs.

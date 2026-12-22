@@ -22,6 +22,8 @@ enum Algorithm: String, Codable, CaseIterable, Identifiable {
     case xelisV3 = "Xelishashv3"
     /// Ergo (ERG): Autolykos v2. Raw value matches WhatToMine's algorithm name.
     case autolykos = "Autolykos"
+    /// Verus (VRSC): VerusHash 2.2 / 2.3 (the pool's job says which). Raw value matches WhatToMine's algorithm name.
+    case verusHash = "VerusHash"
     var id: String { rawValue }
 
     /// The algorithm whose hashrate and power numbers apply.
@@ -58,7 +60,7 @@ struct EngineAlgo: Hashable, Codable {
 
 /// A mining program bundled with the app.
 enum EngineKind: String, Codable, CaseIterable, Identifiable {
-    case xmrig, kawpow, ethminer, useleth, quantus, xelis, ergometal
+    case xmrig, kawpow, ethminer, useleth, quantus, xelis, ergometal, verus
     var id: String { rawValue }
 
     var displayName: String {
@@ -70,6 +72,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .quantus: return "quantus-miner"
         case .xelis: return "xelis_miner"
         case .ergometal: return "ErgoMetal"
+        case .verus: return "ccminer (Verus)"
         }
     }
 
@@ -81,6 +84,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .quantus: return [.qpow]
         case .xelis: return [.xelisV3]
         case .ergometal: return [.autolykos]
+        case .verus: return [.verusHash]
         }
     }
 
@@ -89,7 +93,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     /// Which parts of the chip the engine occupies while running.
     var devices: Set<Device> {
         switch self {
-        case .xmrig, .xelis: return [.cpu]
+        case .xmrig, .xelis, .verus: return [.cpu]
         case .kawpow, .ethminer, .quantus, .ergometal: return [.gpu]
         case .useleth: return [.cpu, .gpu]
         }
@@ -103,7 +107,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     var devFeePercent: Double {
         switch self {
         case .xmrig, .useleth: return 1
-        case .kawpow, .ethminer, .quantus, .xelis, .ergometal: return 0
+        case .kawpow, .ethminer, .quantus, .xelis, .ergometal, .verus: return 0
         }
     }
 
@@ -116,6 +120,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .quantus: return "Metal (wgpu)"
         case .xelis: return "CPU (ARMv8)"
         case .ergometal: return "Metal"
+        case .verus: return "CPU (ARMv8 + AES)"
         }
     }
 
@@ -128,6 +133,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .quantus: return AppPaths.quantusExecutable
         case .xelis: return AppPaths.xelisExecutable
         case .ergometal: return AppPaths.ergometalExecutable
+        case .verus: return AppPaths.verusExecutable
         }
     }
 }
@@ -216,6 +222,17 @@ enum CoinCatalog {
                  walletHint: "xel:… address (XELIS wallet)", note: "Thin trading volume – the profit check may mark it low-liquidity",
                  experimental: true, xmrigAlgo: nil),
 
+        // MARK: CPU – VerusHash via ccminer (Monkins1010's Verus CPU miner, MacDualMiner's macOS build patch)
+        CoinSpec(tag: "VRSC", name: "Verus", algorithm: .verusHash, engines: [.verus],
+                 pools: [
+                    PoolPreset(id: "luckpool-na", name: "LuckPool (North America)", address: "na.luckpool.net:3956", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
+                    PoolPreset(id: "luckpool-eu", name: "LuckPool (Europe)", address: "eu.luckpool.net:3956", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
+                    PoolPreset(id: "luckpool-ap", name: "LuckPool (Asia)", address: "ap.luckpool.net:3956", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
+                 ],
+                 walletHint: "R… address (or an i… VerusID) from Verus Desktop or Verus Mobile",
+                 note: "CPU only. LuckPool credits a mistyped address's work to its own default address, so double-check yours",
+                 experimental: true, xmrigAlgo: nil),
+
         // MARK: CPU – GhostRider via XMRig
         CoinSpec(tag: "RTM", name: "Raptoreum", algorithm: .ghostRider, engines: [.xmrig], pools: [],
                  walletHint: "R… address", note: "Add a Raptoreum pool (e.g. flockpool) under Coins & Wallets – very thin trading volume",
@@ -276,7 +293,6 @@ enum CoinCatalog {
     static let unsupported: [UnsupportedCoin] = [
         UnsupportedCoin(tag: "ETC", algorithmName: "Etchash", reason: "ethminer-m1 and UselethMiner only do Ethash, not Etchash"),
         UnsupportedCoin(tag: "MEWC", algorithmName: "MeowPow", reason: "MeowPow is a KawPow variant kawpow-metal doesn't implement"),
-        UnsupportedCoin(tag: "VRSC", algorithmName: "VerusHash", reason: "No Apple Silicon build of a Verus miner yet"),
         UnsupportedCoin(tag: "XDAG", algorithmName: "RandomX", reason: "XDAG needs a special XMRig fork"),
     ]
 

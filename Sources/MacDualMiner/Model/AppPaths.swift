@@ -36,6 +36,8 @@ enum AppPaths {
     static var quantusExecutable: URL { enginesDirectory.appendingPathComponent("quantus/quantus-miner") }
     /// The official XELIS miner (BSD-3) built with MacDualMiner's pool patch (scripts/xelis-pool.patch).
     static var xelisExecutable: URL { enginesDirectory.appendingPathComponent("xelis/xelis_miner") }
+    /// ccminer (GPL-3.0), Monkins1010's Verus CPU miner, built with MacDualMiner's macOS patch (scripts/verus-macos.patch).
+    static var verusExecutable: URL { enginesDirectory.appendingPathComponent("verus/ccminer") }
     /// ErgoMetal (GPL-3.0), the author's notarized release binary (checksum pinned in scripts/build-app.sh).
     static var ergometalExecutable: URL { enginesDirectory.appendingPathComponent("ergometal/ergometal") }
     /// UselethMiner is closed-source freeware, so it isn't bundled: the app downloads the author's .pkg on

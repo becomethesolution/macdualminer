@@ -32,6 +32,13 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 - License: BSD 3-Clause. The bundled copy of the license is in `Contents/Resources/licenses/xelis_miner-LICENSE.txt`.
 - Built from source at the commit pinned in `scripts/build-app.sh`, with MacDualMiner's changes in `scripts/xelis-pool.patch`: `--pool-url`, `--pool-user` and `--pool-pass` options that mine on pools using the XELIS Stratum Protocol, and speed and share log lines. The upstream miner only connects to a XELIS node.
 
+## ccminer (Verus CPU miner)
+
+- Project: https://github.com/monkins1010/ccminer (ARM branch), the Verus (VerusHash 2.2 and 2.3) CPU miner by Monkins1010, based on ccminer by Christian Buchner, Christian H. and tpruvot
+- License: GNU General Public License v3.0. The bundled copy of the license is in `Contents/Resources/licenses/ccminer-verus-LICENSE.txt`.
+- Built from source at the commit pinned in `scripts/build-app.sh`, with MacDualMiner's changes in `scripts/verus-macos.patch`, which only make it build on macOS: a hand-written `ccminer-config.h` in place of `./configure`, Apple's CommonCrypto for the SHA-1/SHA-256 calls in place of OpenSSL, OpenSSL's BIGNUM header left out (only commented-out code used it), and the L2 cache size read with `sysctl` on macOS. Mining code is unchanged. It uses the macOS system libcurl.
+- Code inside it under its own licenses: sse2neon (MIT), Haraka (MIT), Verus CLHash (Apache-2.0) and Jansson (MIT). Their notices, and the full Apache 2.0 text, are in `Contents/Resources/licenses/ccminer-verus-components.txt`.
+
 ## ErgoMetal
 
 - Project: https://github.com/giffeler/ergometal, an independent Swift + Metal Autolykos v2 (Ergo) miner for Apple Silicon by gekko
