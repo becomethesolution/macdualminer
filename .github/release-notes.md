@@ -2,7 +2,9 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
 
 ## What's new in 0.5.13
 
-- **Verus (VRSC) on the CPU.** MacDualMiner now bundles [ccminer](https://github.com/monkins1010/ccminer/tree/ARM), the Verus CPU miner by Monkins1010 (ARM version). It mines both VerusHash 2.2 and the new VerusHash 2.3 (Verus switched on December 4, 2026) and takes no fee. There's no ready-made macOS build of it, so MacDualMiner builds it from source with a small macOS build patch ([the patch](https://github.com/becomethesolution/macdualminer/blob/main/scripts/verus-macos.patch)). The mining code is unchanged. It mines on LuckPool (North America, Europe or Asia, 1% fee). You need a Verus address (`R…`, from Verus Desktop or Verus Mobile). Verus is CPU-only: VerusHash is built for CPUs, and on Apple GPUs it runs several times slower than on the CPU. Beta.
+- **Verus (VRSC) on the CPU.** MacDualMiner now bundles [ccminer](https://github.com/monkins1010/ccminer/tree/ARM), the Verus CPU miner by Monkins1010 (ARM version). It mines both VerusHash 2.2 and the new VerusHash 2.3 (Verus switched on December 4, 2026) and takes no fee. There's no ready-made macOS build of it, so MacDualMiner builds it from source with a small macOS build patch ([the patch](https://github.com/becomethesolution/macdualminer/blob/main/scripts/verus-macos.patch)). The mining code is unchanged. It mines on LuckPool (North America, Europe or Asia, 1% fee). On an M5 Max it measured 43.85 MH/s on 14 of its 18 cores (CPU power 8/10, on battery), and LuckPool accepted 26 of 28 test shares. You need a Verus address (`R…`, from Verus Desktop or Verus Mobile). Verus is CPU-only: VerusHash is built for CPUs, and on Apple GPUs it runs several times slower than on the CPU. Beta.
+
+- **Logs: every engine's tab fits again.** With eight engines the tab bar had become too wide and cut off the first tabs. It now sizes itself, and turns into a pop-up menu when the window is too narrow.
 
 ## What's new in 0.5.12
 

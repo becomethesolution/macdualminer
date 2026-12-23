@@ -7,16 +7,22 @@ struct LogsView: View {
 
     private var process: MinerProcess { coordinator.engine(uiState.logsEngine).process }
 
-    var body: some View {
+    private var enginePicker: some View {
         @Bindable var ui = uiState
+        return Picker("Engine", selection: $ui.logsEngine) {
+            ForEach(EngineKind.allCases) { Text($0.displayName).tag($0) }
+        }
+        .labelsHidden()
+    }
+
+    var body: some View {
         VStack(spacing: 8) {
             HStack {
-                Picker("Engine", selection: $ui.logsEngine) {
-                    ForEach(EngineKind.allCases) { Text($0.displayName).tag($0) }
+                // One tab per engine when they all fit; a pop-up menu in a narrower window, so no tab is cut off.
+                ViewThatFits(in: .horizontal) {
+                    enginePicker.pickerStyle(.segmented).fixedSize()
+                    enginePicker.pickerStyle(.menu).fixedSize()
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(maxWidth: 520)
                 Spacer()
                 Button("Copy") {
                     NSPasteboard.general.clearContents()
