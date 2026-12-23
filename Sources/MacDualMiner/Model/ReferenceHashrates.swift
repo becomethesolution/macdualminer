@@ -57,9 +57,17 @@ enum ReferenceHashrates {
         ReferenceHashrate(chip: "Apple M2 Max", engine: .ethminer, hashrate: 19_870_000, gpuHashrate: nil,
                           note: "ethminer-m1 0.19, OpenCL", source: "https://cryptominingonmacs.com/viewtopic.php?t=160"),
 
-        // Mac mini M2 (12-core CPU listed) – t=158
-        ReferenceHashrate(chip: "Apple M2", engine: .xmrig, hashrate: 4_436, gpuHashrate: nil,
-                          note: "XMRig (Mac mini)", source: "https://cryptominingonmacs.com/viewtopic.php?t=158"),
+        // 2024 Mac mini M4 Pro, 14-CPU / 20-GPU – t=167
+        ReferenceHashrate(chip: "Apple M4 Pro", engine: .xmrig, hashrate: 6_205, gpuHashrate: nil,
+                          note: "XMRig (Mac mini)", source: "https://cryptominingonmacs.com/viewtopic.php?t=167"),
+        ReferenceHashrate(chip: "Apple M4 Pro", engine: .ethminer, hashrate: 16_000_000, gpuHashrate: nil,
+                          note: "ethminer-m1 0.19, OpenCL (Mac mini)", source: "https://cryptominingonmacs.com/viewtopic.php?t=167"),
+        ReferenceHashrate(chip: "Apple M4 Pro", engine: .kawpow, hashrate: 3_650_000, gpuHashrate: nil,
+                          note: "KawPow 3.65 MH/s measured with MacMiner (Mac mini); kawpow-metal not yet tested", source: "https://cryptominingonmacs.com/viewtopic.php?t=167"),
+
+        // Mac mini M2 Pro, 12-core CPU – t=158 (the topic title says "M2"; the chip is an M2 Pro)
+        ReferenceHashrate(chip: "Apple M2 Pro", engine: .xmrig, hashrate: 4_436, gpuHashrate: nil,
+                          note: "XMRig 6.19.0, 12 threads (Mac mini)", source: "https://cryptominingonmacs.com/viewtopic.php?t=158"),
 
         // Mac Studio M1 Ultra – t=156
         ReferenceHashrate(chip: "Apple M1 Ultra", engine: .xmrig, hashrate: 5_800, gpuHashrate: nil,

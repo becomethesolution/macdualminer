@@ -333,7 +333,11 @@ final class HardwareTests: XCTestCase {
     func testReferenceLookupIsExactChip() {
         XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M4", engine: .xmrig)?.hashrate, 3_510)
         XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M4 Max", engine: .xmrig)?.hashrate, 8_390)
-        XCTAssertNil(ReferenceHashrates.lookup(chip: "Apple M4 Pro", engine: .xmrig))
+        XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M4 Pro", engine: .xmrig)?.hashrate, 6_205)
+        XCTAssertNil(ReferenceHashrates.lookup(chip: "Apple M3 Pro", engine: .xmrig))
+        // t=158's Mac mini is an M2 Pro; a plain M2 must not borrow its 12-core number.
+        XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M2 Pro", engine: .xmrig)?.hashrate, 4_436)
+        XCTAssertNil(ReferenceHashrates.lookup(chip: "Apple M2", engine: .xmrig))
         XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M2 Max", engine: .ethminer)?.hashrate, 19_870_000)
     }
 }
