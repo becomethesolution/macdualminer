@@ -652,8 +652,9 @@ final class VerusTests: XCTestCase {
         let coin = try XCTUnwrap(CoinCatalog.coin("VRSC"))
         XCTAssertEqual(coin.algorithm, .verusHash)
         XCTAssertEqual(coin.algorithm.rawValue, "VerusHash")   // WhatToMine's algorithm name in cpu.json
-        XCTAssertEqual(coin.engines, [.verus])
-        XCTAssertEqual(coin.pools.map(\.address), ["na.luckpool.net:3956", "eu.luckpool.net:3956", "ap.luckpool.net:3956"])
+        XCTAssertEqual(coin.engines, [.verus, .vh22])   // two miners for one coin: the profit check ranks each
+        XCTAssertEqual(coin.pools.map(\.address), ["na.luckpool.net:3956", "eu.luckpool.net:3956", "ap.luckpool.net:3956", "verus.farm:9999"])
+        XCTAssertEqual(coin.pools.last?.feePercent, 0.3)
         XCTAssertFalse(CoinCatalog.unsupported.contains { $0.tag == "VRSC" })
         XCTAssertEqual(EngineKind.verus.devices, [.cpu])
         XCTAssertEqual(EngineKind.verus.devFeePercent, 0)
@@ -713,6 +714,66 @@ final class VerusTests: XCTestCase {
         XCTAssertEqual(v.displayHashrate ?? 0, 2_450_250, accuracy: 1)
         v.parse("[2026-12-22 15:33:59] CPU T0: Verus Hashing. (null), 1.60 MH/s")
         XCTAssertEqual(v.displayHashrate ?? 0, 2_550_250, accuracy: 1)
+    }
+
+    func testVh22OptionAndArguments() throws {
+        XCTAssertEqual(EngineKind.vh22.devices, [.cpu])
+        XCTAssertEqual(EngineKind.vh22.devFeePercent, 0)
+        XCTAssertEqual(EngineKind.vh22.algorithms, [.verusHash])
+        XCTAssertEqual(EngineKind.vh22.executable.lastPathComponent, "vh22-headless")
+        // Its benchmark is stored apart from ccminer's, so the two can be compared.
+        let option = MiningOption(engine: .vh22, coinTag: "VRSC")
+        XCTAssertEqual(option.engineAlgo, EngineAlgo(.vh22, .verusHash))
+        XCTAssertNotEqual(option.engineAlgo, MiningOption(engine: .verus, coinTag: "VRSC").engineAlgo)
+
+        let address = "R" + String(repeating: "x", count: 33)
+        var s = MinerSettings()
+        s.workerName = "m5max"
+        s.wallets = ["VRSC": address]
+        XCTAssertNil(s.readinessProblem(option))
+        let job = try XCTUnwrap(s.job(for: option))
+        XCTAssertEqual(Vh22Controller.arguments(for: job, threads: 14),
+                       ["--host", "na.luckpool.net", "--port", "3956", "--user", address + ".m5max", "--pass", "x",
+                        "--threads", "14"])
+        // A custom pool typed with its scheme: the front end takes the bare host and the port.
+        var custom = job
+        custom.poolAddress = "stratum+tcp://verus.farm:9999"
+        XCTAssertEqual(Array(Vh22Controller.arguments(for: custom, threads: 0).prefix(4)), ["--host", "verus.farm", "--port", "9999"])
+        XCTAssertEqual(Vh22Controller.arguments(for: custom, threads: 0).last, "1")
+        // The same address check as ccminer.
+        s.wallets = ["VRSC": "RVerusAddr"]
+        XCTAssertEqual(s.readinessProblem(option), "That isn't a Verus address (R… or i…, 34 characters)")
+    }
+
+    @MainActor func testVh22ReadsSpeedSharesAndPoolState() {
+        let v = Vh22Controller()
+        v.parse("vh22-headless: Walled Garden Hasher engine (GPL-3.0-or-later), command-line front end by MacDualMiner")
+        v.parse("pool na.luckpool.net:3956, 14 threads, 96 lanes")
+        XCTAssertEqual(v.phase, "Idle")
+        v.parse("pool: connecting to na.luckpool.net")
+        XCTAssertEqual(v.phase, "Connecting to pool…")
+        v.parse("pool: authorized, waiting for work")
+        XCTAssertEqual(v.phase, "Logged in – waiting for work")
+        v.parse("pool: mining")
+        XCTAssertEqual(v.phase, "Got work – starting to hash")
+        // A reading of zero before any hashing isn't recorded (it would drag the average down).
+        v.parse("speed: 0.00 MH/s | VerusHash 2.2 | shares accepted 0 rejected 0 stale 0 | difficulty 0")
+        XCTAssertNil(v.displayHashrate)
+        v.parse("speed: 61.23 MH/s | VerusHash 2.3 | shares accepted 12 rejected 1 stale 2 | difficulty 524288")
+        XCTAssertEqual(v.displayHashrate ?? 0, 61_230_000, accuracy: 1)
+        XCTAssertEqual(v.phase, "Mining")
+        XCTAssertEqual(v.acceptedShares, 12)
+        XCTAssertEqual(v.rejectedShares, 3)   // stale shares aren't paid either
+        v.parse("pool: mining")
+        XCTAssertEqual(v.phase, "Mining")
+        v.parse("pool: connection lost, retrying")
+        XCTAssertEqual(v.phase, "Disconnected from pool – reconnecting")
+        v.parse("speed: 0.00 MH/s | VerusHash 2.3 | shares accepted 12 rejected 1 stale 2 | difficulty 524288")
+        XCTAssertEqual(v.displayHashrate ?? -1, 0, accuracy: 0.001)
+        v.parse("pool error: connection refused on port 3956, retrying")
+        XCTAssertEqual(v.phase, "Can't reach the pool – connection refused on port 3956, retrying")
+        v.parse("pool error: pool rejected this address: Invalid address")
+        XCTAssertTrue(v.phase.contains("check your VRSC address"))
     }
 
     func testVerusAddressCheck() {

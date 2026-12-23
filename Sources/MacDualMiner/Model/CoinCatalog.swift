@@ -60,7 +60,7 @@ struct EngineAlgo: Hashable, Codable {
 
 /// A mining program bundled with the app.
 enum EngineKind: String, Codable, CaseIterable, Identifiable {
-    case xmrig, kawpow, ethminer, useleth, quantus, xelis, ergometal, verus
+    case xmrig, kawpow, ethminer, useleth, quantus, xelis, ergometal, verus, vh22
     var id: String { rawValue }
 
     var displayName: String {
@@ -73,6 +73,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .xelis: return "xelis_miner"
         case .ergometal: return "ErgoMetal"
         case .verus: return "ccminer (Verus)"
+        case .vh22: return "vh22 (Verus)"
         }
     }
 
@@ -84,7 +85,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .quantus: return [.qpow]
         case .xelis: return [.xelisV3]
         case .ergometal: return [.autolykos]
-        case .verus: return [.verusHash]
+        case .verus, .vh22: return [.verusHash]
         }
     }
 
@@ -93,7 +94,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     /// Which parts of the chip the engine occupies while running.
     var devices: Set<Device> {
         switch self {
-        case .xmrig, .xelis, .verus: return [.cpu]
+        case .xmrig, .xelis, .verus, .vh22: return [.cpu]
         case .kawpow, .ethminer, .quantus, .ergometal: return [.gpu]
         case .useleth: return [.cpu, .gpu]
         }
@@ -107,7 +108,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
     var devFeePercent: Double {
         switch self {
         case .xmrig, .useleth: return 1
-        case .kawpow, .ethminer, .quantus, .xelis, .ergometal, .verus: return 0
+        case .kawpow, .ethminer, .quantus, .xelis, .ergometal, .verus, .vh22: return 0
         }
     }
 
@@ -120,7 +121,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .quantus: return "Metal (wgpu)"
         case .xelis: return "CPU (ARMv8)"
         case .ergometal: return "Metal"
-        case .verus: return "CPU (ARMv8 + AES)"
+        case .verus, .vh22: return "CPU (ARMv8 + AES)"
         }
     }
 
@@ -134,6 +135,7 @@ enum EngineKind: String, Codable, CaseIterable, Identifiable {
         case .xelis: return AppPaths.xelisExecutable
         case .ergometal: return AppPaths.ergometalExecutable
         case .verus: return AppPaths.verusExecutable
+        case .vh22: return AppPaths.vh22Executable
         }
     }
 }
@@ -222,12 +224,15 @@ enum CoinCatalog {
                  walletHint: "xel:… address (XELIS wallet)", note: "Thin trading volume – the profit check may mark it low-liquidity",
                  experimental: true, xmrigAlgo: nil),
 
-        // MARK: CPU – VerusHash via ccminer (Monkins1010's Verus CPU miner, MacDualMiner's macOS build patch)
-        CoinSpec(tag: "VRSC", name: "Verus", algorithm: .verusHash, engines: [.verus],
+        // MARK: CPU – VerusHash via ccminer (Monkins1010's Verus CPU miner, MacDualMiner's macOS build patch) or
+        // vh22 (the Walled Garden Hasher's engine, MacDualMiner's command-line front end). Both are offered, so
+        // the profit check can rank them by what each measures on this Mac.
+        CoinSpec(tag: "VRSC", name: "Verus", algorithm: .verusHash, engines: [.verus, .vh22],
                  pools: [
                     PoolPreset(id: "luckpool-na", name: "LuckPool (North America)", address: "na.luckpool.net:3956", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
                     PoolPreset(id: "luckpool-eu", name: "LuckPool (Europe)", address: "eu.luckpool.net:3956", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
                     PoolPreset(id: "luckpool-ap", name: "LuckPool (Asia)", address: "ap.luckpool.net:3956", tls: false, feePercent: 1, userTemplate: "{wallet}.{worker}"),
+                    PoolPreset(id: "verusfarm", name: "Verus Farm (smaller pool)", address: "verus.farm:9999", tls: false, feePercent: 0.3, userTemplate: "{wallet}.{worker}"),
                  ],
                  walletHint: "R… address (or an i… VerusID) from Verus Desktop or Verus Mobile",
                  note: "CPU only. LuckPool credits a mistyped address's work to its own default address, so double-check yours",

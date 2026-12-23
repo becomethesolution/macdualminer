@@ -196,8 +196,16 @@ private struct ProfitRow: View {
     @Environment(MiningCoordinator.self) private var coordinator
     let r: RankedOption
 
+    private var benchmarkAgainHelp: String {
+        let what = "\(r.option.engine.displayName) on \(r.option.coinTag)"
+        return r.estimate.source == .reference
+            ? "Benchmark \(what) on this Mac (about 2 minutes) instead of using the reference result"
+            : "Benchmark \(what) again (about 2 minutes)"
+    }
+
     var body: some View {
         let running = coordinator.engines.contains { $0.job?.option == r.option && $0.isMining }
+        let canBenchmark = coordinator.settings.readinessProblem(r.option) == nil && !coordinator.isBenchmarking
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 4) {
@@ -221,17 +229,30 @@ private struct ProfitRow: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(Format.hashrate(r.estimate.total)).monospacedDigit()
-                if r.estimate.source == .reference, let url = r.estimate.sourceURL {
-                    Link(r.estimate.source.label, destination: url)
-                        .font(.caption).lineLimit(1)
-                        .tint(Theme.accent)
-                } else if r.estimate.source == .none && coordinator.settings.readinessProblem(r.option) == nil && !coordinator.isBenchmarking {
+                if r.estimate.source == .none && canBenchmark {
                     Button("Benchmark") { coordinator.benchmarkOnly(r.option) }
                         .buttonStyle(.link).font(.caption)
                         .help("Measure \(r.option.engine.displayName) on this Mac now (about 2 minutes)")
                 } else {
-                    Text(r.estimate.source.label).font(.caption).lineLimit(1)
-                        .foregroundStyle(r.estimate.source == .reference ? Theme.accent : Color.secondary)
+                    HStack(spacing: 4) {
+                        if r.estimate.source == .reference, let url = r.estimate.sourceURL {
+                            Link(r.estimate.source.label, destination: url)
+                                .font(.caption).lineLimit(1)
+                                .tint(Theme.accent)
+                        } else {
+                            Text(r.estimate.source.label).font(.caption).lineLimit(1)
+                                .foregroundStyle(r.estimate.source == .reference ? Theme.accent : Color.secondary)
+                        }
+                        // Benchmark again: one coin's engine on its own, without running "Benchmark this Mac".
+                        if r.estimate.source != .none && canBenchmark {
+                            Button { coordinator.benchmarkOnly(r.option) } label: {
+                                Image(systemName: "arrow.clockwise")
+                            }
+                            .buttonStyle(.borderless).font(.caption2)
+                            .help(benchmarkAgainHelp)
+                            .accessibilityLabel(Text(verbatim: "Benchmark \(r.option.engine.displayName) on \(r.option.coinTag) again"))
+                        }
+                    }
                 }
                 // Efficiency only for this Mac's own measurements: reference results from other Macs
                 // don't carry a comparable power reading.

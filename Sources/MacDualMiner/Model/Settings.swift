@@ -287,6 +287,7 @@ struct MinerSettings: Codable, Equatable {
         if option.engine == .kawpow && pool.tls { return "kawpow-metal can't use TLS pools" }
         if option.engine == .quantus && pool.tls { return "quantus-miner can't use TLS pools" }
         if option.engine == .verus && pool.tls { return "ccminer (Verus) can't use TLS pools" }
+        if option.engine == .vh22 && pool.tls { return "vh22 (Verus) can't use TLS pools" }
         if option.engine == .ergometal, let problem = ErgoMetalSupport.problem { return problem }
         if pool.paysViaUnmineable {
             return unmineableAddress.trimmingCharacters(in: .whitespaces).isEmpty
@@ -330,7 +331,7 @@ struct MinerSettings: Codable, Equatable {
         case .quantus: return gpuEnabled
         case .xelis: return cpuEnabled
         case .ergometal: return gpuEnabled
-        case .verus: return cpuEnabled
+        case .verus, .vh22: return cpuEnabled
         }
     }
 }

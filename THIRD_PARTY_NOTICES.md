@@ -39,6 +39,14 @@ MacDualMiner's own source code is licensed under the GNU General Public License 
 - Built from source at the commit pinned in `scripts/build-app.sh`, with MacDualMiner's changes in `scripts/verus-macos.patch`, which only make it build on macOS: a hand-written `ccminer-config.h` in place of `./configure`, Apple's CommonCrypto for the SHA-1/SHA-256 calls in place of OpenSSL, OpenSSL's BIGNUM header left out (only commented-out code used it), and the L2 cache size read with `sysctl` on macOS. Mining code is unchanged. It uses the macOS system libcurl.
 - Code inside it under its own licenses: sse2neon (MIT), Haraka (MIT), Verus CLHash (Apache-2.0) and Jansson (MIT). Their notices, and the full Apache 2.0 text, are in `Contents/Resources/licenses/ccminer-verus-components.txt`.
 
+## The Walled Garden Hasher (second Verus CPU miner, shown as "vh22 (Verus)")
+
+- Project: https://github.com/aelder/walled-garden-hasher, a VerusHash 2.2 / 2.3 miner written for Apple silicon by aelder
+- License: GNU General Public License v3.0 or later. The bundled copy of the license is in `Contents/Resources/licenses/walled-garden-hasher-LICENSE.txt`.
+- Built from source at the commit pinned in `scripts/build-app.sh` (the project's v1.3.0 release). The project's hashing engine (`src/`, `include/`) and pool client (`net/`) are compiled unchanged. The project's own program, `vh22-top`, is a full-screen terminal interface, so MacDualMiner compiles them with a command-line front end of its own, `scripts/verus-vh22-headless.cpp` (GPL-3.0-or-later): it takes the pool, address and thread count as arguments and prints status lines, and its mining loop is the one in the project's `ui/vh22top.cpp`. One difference from `vh22-top`: the front end leaves the mining threads at the default priority instead of raising them to the highest one. The bundled executable is `vh22-headless`.
+- The build also compiles the project's self-test and runs it; the build stops if the engine doesn't match the project's reference implementation.
+- The project describes itself as beta software; see its `DISCLAIMER.md`. It takes no developer fee.
+
 ## ErgoMetal
 
 - Project: https://github.com/giffeler/ergometal, an independent Swift + Metal Autolykos v2 (Ergo) miner for Apple Silicon by gekko

@@ -15,6 +15,7 @@ final class MiningCoordinator {
     let ergometal = ErgoMetalController()
     let xelis = XelisController()
     let verus = VerusController()
+    let vh22 = Vh22Controller()
     let system = SystemMonitor()
     let market = MarketDataService()      // XMR / RVN specific fallback data
     let profit = ProfitDataService()      // WhatToMine data for every coin
@@ -51,6 +52,9 @@ final class MiningCoordinator {
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var benchmarkTask: Task<Void, Never>?
     @ObservationIgnored private var benchmarkOption: MiningOption?
+    /// True from the end of one benchmark step until the next step (or the end of the benchmark): nothing is
+    /// started in between, so the engine that was just stopped isn't restarted while power settles.
+    @ObservationIgnored private var benchmarkSettling = false
     @ObservationIgnored private var sleepActivity: NSObjectProtocol?
     @ObservationIgnored private var lastLiveRecord: [EngineAlgo: Date] = [:]
     @ObservationIgnored private var lastPowerRecord: [EngineAlgo: Date] = [:]
@@ -71,7 +75,7 @@ final class MiningCoordinator {
     private(set) var batteryPaused = false
 
     var settings: MinerSettings { store.settings }
-    var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth, quantus, xelis, verus, ergometal] }
+    var engines: [any MiningEngine] { [xmrig, kawpow, ethminer, useleth, quantus, xelis, verus, vh22, ergometal] }
     var isMining: Bool { engines.contains { $0.isMining } }
     /// benchmarkProgress is observed, so views re-render when a benchmark starts or ends.
     var isBenchmarking: Bool { benchmarkTask != nil || benchmarkProgress != nil }
@@ -86,6 +90,7 @@ final class MiningCoordinator {
         case .xelis: return xelis
         case .ergometal: return ergometal
         case .verus: return verus
+        case .vh22: return vh22
         }
     }
 
@@ -296,7 +301,7 @@ final class MiningCoordinator {
 
         // Work out each engine's job, then stop before start (GPU engines can't share the GPU).
         var wanted: [EngineKind: MiningJob] = [:]
-        for option in activePlan.options where option.engine.devices.isSubset(of: wantedDevices) || benchmarkOption != nil {
+        for option in activePlan.options where !benchmarkSettling && (option.engine.devices.isSubset(of: wantedDevices) || benchmarkOption != nil) {
             guard s.isEngineEnabled(option.engine) || benchmarkOption == option,
                   option.engine.devices.allSatisfy({ blockReasons[$0] == nil }),
                   let job = s.job(for: option) else { continue }
@@ -324,6 +329,7 @@ final class MiningCoordinator {
         xmrig.process.dutyCycle = 1
         xelis.process.dutyCycle = 1
         verus.process.dutyCycle = 1
+        vh22.process.dutyCycle = 1
 
         recordLiveBenchmarks()
         recordHistory()
@@ -332,7 +338,7 @@ final class MiningCoordinator {
 
     private func expectedSignature(_ kind: EngineKind, job: MiningJob) -> String {
         switch kind {
-        case .xmrig, .useleth, .xelis, .verus: return job.signature + "|" + settings.cpuTuningSignature
+        case .xmrig, .useleth, .xelis, .verus, .vh22: return job.signature + "|" + settings.cpuTuningSignature
         case .kawpow, .ethminer, .quantus, .ergometal: return job.signature
         }
     }
@@ -659,6 +665,7 @@ final class MiningCoordinator {
             }
             self.benchmarkOption = nil
             self.benchmarkStepEngine = nil
+            self.benchmarkSettling = false
             self.benchmarkProgress = nil
             if Task.isCancelled {
                 self.benchmarkStatus = "Benchmark cancelled"
@@ -735,8 +742,11 @@ final class MiningCoordinator {
         benchmarkOption = option
         benchmarkStepEngine = kind
         skipBenchmarkStep = false
+        benchmarkSettling = false
         evaluate()
         let e = engine(kind)
+        // However this step ends, its engine stays stopped until the next step starts (see benchmarkSettling).
+        let stopEngine = { self.benchmarkSettling = true; e.stop() }
         // Warm-up: RandomX dataset or DAG generation.
         let timeout: TimeInterval = kind == .useleth ? 900 : (kind == .xmrig ? 120 : 300)
         let warmStart = Date()
@@ -746,13 +756,13 @@ final class MiningCoordinator {
         }
         if skipBenchmarkStep {
             benchmarkStatus = "\(label): skipped"
-            e.stop()
+            stopEngine()
             try? await Task.sleep(for: .seconds(3))
             return
         }
         guard !Task.isCancelled, e.totalHashrate > 0 else {
             benchmarkStatus = "\(label): no hashrate after \(Int(timeout))s – skipped"
-            e.stop()
+            stopEngine()
             return
         }
         var cpu: [Double] = [], gpu: [Double] = [], watts: [Double] = []
@@ -767,10 +777,10 @@ final class MiningCoordinator {
             if let now = system.systemWatts, let idle = system.idleBaselineWatts { watts.append(max(0, now - idle)) }
             benchmarkStatus = "\(label): measuring \(Format.hashrate(e.totalHashrate))"
         }
-        guard !Task.isCancelled else { e.stop(); return }
+        guard !Task.isCancelled else { stopEngine(); return }
         if skipBenchmarkStep {
             benchmarkStatus = "\(label): skipped – earlier result kept"
-            e.stop()
+            stopEngine()
             try? await Task.sleep(for: .seconds(3))
             return
         }
@@ -779,7 +789,7 @@ final class MiningCoordinator {
         if hotSamples * 4 > max(1, cpu.count) {
             throttledBenchmarkEngines.append("\(kind.displayName) on \(option.coinTag)")
             benchmarkStatus = "\(label): Mac too hot (thermal pressure \(system.thermalLabel.lowercased())) – earlier result kept"
-            e.stop()
+            stopEngine()
             try? await Task.sleep(for: .seconds(5))
             return
         }
@@ -795,7 +805,7 @@ final class MiningCoordinator {
                                           watts: measuredWatts,
                                           date: Date(), coinTag: option.coinTag, fromLiveMining: false), for: option.engineAlgo)
         lastBenchmarkedOptions.append(option)
-        e.stop()
+        stopEngine()
         try? await Task.sleep(for: .seconds(5)) // let power settle before the next engine
     }
 

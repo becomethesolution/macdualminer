@@ -479,6 +479,7 @@ private struct EngineSettings: View {
         case .xelis: return "Open source (BSD-3) · no fee · pool support added by MacDualMiner"
         case .ergometal: return "Open source (GPL-3) · no fee (donation off) · needs macOS 26.5 and 16 GB"
         case .verus: return "Open source (GPL-3) · no fee · macOS build patch by MacDualMiner · plain stratum only"
+        case .vh22: return "Open source (GPL-3) · no fee · Walled Garden Hasher engine, command-line front end by MacDualMiner · plain stratum only"
         }
     }
 }

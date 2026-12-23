@@ -38,6 +38,9 @@ enum AppPaths {
     static var xelisExecutable: URL { enginesDirectory.appendingPathComponent("xelis/xelis_miner") }
     /// ccminer (GPL-3.0), Monkins1010's Verus CPU miner, built with MacDualMiner's macOS patch (scripts/verus-macos.patch).
     static var verusExecutable: URL { enginesDirectory.appendingPathComponent("verus/ccminer") }
+    /// The Walled Garden Hasher's VerusHash engine and pool client (GPL-3.0-or-later, github.com/aelder/walled-garden-hasher)
+    /// built with MacDualMiner's command-line front end (scripts/verus-vh22-headless.cpp).
+    static var vh22Executable: URL { enginesDirectory.appendingPathComponent("vh22/vh22-headless") }
     /// ErgoMetal (GPL-3.0), the author's notarized release binary (checksum pinned in scripts/build-app.sh).
     static var ergometalExecutable: URL { enginesDirectory.appendingPathComponent("ergometal/ergometal") }
     /// UselethMiner is closed-source freeware, so it isn't bundled: the app downloads the author's .pkg on

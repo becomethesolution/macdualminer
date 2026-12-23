@@ -12,6 +12,7 @@ MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Mac
 | [quantus-miner](https://github.com/Quantus-Network/quantus-miner) | GPU (Metal via wgpu) | QPoW | Quantus | Bundled (built from a pinned commit with MacDualMiner's pool patch) |
 | [xelis_miner](https://github.com/xelis-project/xelis-blockchain) | CPU | XelisHash v3 | XELIS | Bundled (built from a pinned commit with MacDualMiner's pool patch) |
 | [ccminer (Verus)](https://github.com/monkins1010/ccminer/tree/ARM) | CPU | VerusHash 2.2 / 2.3 | Verus | Bundled (built from a pinned commit with MacDualMiner's macOS build patch) |
+| [vh22 (Verus)](https://github.com/aelder/walled-garden-hasher) | CPU | VerusHash 2.2 / 2.3 | Verus | Bundled (the Walled Garden Hasher's engine, built from a pinned commit with MacDualMiner's command-line front end) |
 | [ErgoMetal](https://github.com/giffeler/ergometal) | GPU (Metal) | Autolykos v2 | Ergo | Bundled (author's notarized release, pinned SHA-256; needs macOS 26.5 and 16 GB) |
 | [UselethMiner](https://github.com/Chainfire/UselethMiner) | CPU + GPU | Ethash | EthereumPoW | Optional in-app download (closed source, 1% fee) |
 
@@ -150,8 +151,9 @@ The build script:
 5. Clones the official **quantus-miner** at a pinned commit, applies `scripts/quantus-pool.patch` (adds pool mining) and builds it with Cargo. This step needs Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y`.
 6. Builds the official **xelis_miner** the same way, with `scripts/xelis-pool.patch` (adds pool mining).
 7. Clones Monkins1010's **ccminer** (the Verus CPU miner, ARM branch) at a pinned commit, applies `scripts/verus-macos.patch` (a config header, and Apple's CommonCrypto in place of OpenSSL, so it builds with the Command Line Tools alone) and compiles it with clang.
-8. Downloads the notarized **ErgoMetal** release and checks it against a pinned SHA-256.
-9. Assembles `MacDualMiner.app` with the engines in `Contents/Resources/engines/`, ad-hoc code-signs it, and zips it.
+8. Clones **The Walled Garden Hasher** (a VerusHash miner written for Apple silicon) at a pinned commit and compiles its engine and pool client with `scripts/verus-vh22-headless.cpp`, a command-line front end (the project's own program is a full-screen terminal interface). The project's self-test then checks the engine as built against its reference implementation, and the build stops if it fails.
+9. Downloads the notarized **ErgoMetal** release and checks it against a pinned SHA-256.
+10. Assembles `MacDualMiner.app` with the engines in `Contents/Resources/engines/`, ad-hoc code-signs it, and zips it.
 
 Override the pinned versions with environment variables, e.g. `XMRIG_VERSION=6.26.0 KAWPOW_COMMIT=<sha> scripts/build-app.sh`.
 
@@ -217,7 +219,7 @@ Sources/MacDualMiner/
   MiningCoordinator.swift    Start/stop, auto-switching, pause rules, benchmarks, power allocation, earnings
   Model/CoinCatalog.swift    Coins per algorithm, engines, pool presets
   Model/ReferenceHashrates   cryptominingonmacs.com results per chip
-  Engines/                   MinerProcess (runner + GPU duty cycle), XMRig, kawpow, ethminer, UselethMiner, Quantus, XELIS, Verus, ErgoMetal, installer
+  Engines/                   MinerProcess (runner + GPU duty cycle), XMRig, kawpow, ethminer, UselethMiner, Quantus, XELIS, Verus (ccminer and vh22), ErgoMetal, installer
   Earnings/                  Earnings maths, WhatToMine data, profit planner
   System/                    SMC power sensor, battery, thermal, idle time
   Views/                     Dashboard, Profit Check, Earnings, Logs, Settings, menu bar
@@ -226,6 +228,7 @@ scripts/patch_kawpow.py      Makes kawpow-metal bundle-friendly
 scripts/quantus-pool.patch   Adds pool (stratum) mining to the official Quantus miner
 scripts/xelis-pool.patch     Adds pool (XELIS stratum) mining to the official XELIS miner
 scripts/verus-macos.patch    Lets Monkins1010's Verus miner (ccminer) build on macOS without OpenSSL or autotools
+scripts/verus-vh22-headless.cpp  Command-line front end for the Walled Garden Hasher's Verus engine and pool client
 scripts/release.sh           build on this Mac, save to ~/Desktop/BUILDZ/MacDualMiner Builds, publish the GitHub release
 ```
 

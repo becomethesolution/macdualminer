@@ -33,6 +33,11 @@ XELIS_COMMIT="${XELIS_COMMIT:-db59b5c246ab0e40386d6c241dcd77f0aea84b10}"
 # builds with the Command Line Tools alone.
 VERUS_REPO="${VERUS_REPO:-https://github.com/monkins1010/ccminer.git}"
 VERUS_COMMIT="${VERUS_COMMIT:-68ba26261385f3b4a579d33fbcde551b0d90c079}"
+# The Walled Garden Hasher (GPL-3.0-or-later), a VerusHash engine written for Apple silicon, pinned at its
+# v1.3.0 release. Its own program (vh22-top) is a full-screen terminal interface, so the engine and its pool
+# client are compiled with MacDualMiner's command-line front end (scripts/verus-vh22-headless.cpp) instead.
+VH22_REPO="${VH22_REPO:-https://github.com/aelder/walled-garden-hasher.git}"
+VH22_COMMIT="${VH22_COMMIT:-180fc903f152cddbb6ee4e678e62870cb9aa8c86}"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD="$ROOT/build"
@@ -52,12 +57,12 @@ command -v cargo >/dev/null || die "cargo not found – install Rust: curl --pro
 mkdir -p "$CACHE"
 
 # ---------------------------------------------------------------------------
-say "1/10  Building MacDualMiner $VERSION (release)"
+say "1/11  Building MacDualMiner $VERSION (release)"
 swift build --package-path "$ROOT" -c release --arch arm64 --product MacDualMiner
 APP_BIN="$(swift build --package-path "$ROOT" -c release --arch arm64 --show-bin-path)/MacDualMiner"
 
 # ---------------------------------------------------------------------------
-say "2/10  Fetching XMRig $XMRIG_VERSION (macOS arm64) and verifying its checksum"
+say "2/11  Fetching XMRig $XMRIG_VERSION (macOS arm64) and verifying its checksum"
 XMRIG_TGZ="xmrig-$XMRIG_VERSION-macos-arm64.tar.gz"
 XMRIG_URL="https://github.com/xmrig/xmrig/releases/download/v$XMRIG_VERSION"
 [[ -f "$CACHE/$XMRIG_TGZ" ]] || curl -fL --retry 3 -o "$CACHE/$XMRIG_TGZ" "$XMRIG_URL/$XMRIG_TGZ"
@@ -78,7 +83,7 @@ XMRIG_BIN="$(find "$BUILD/xmrig" -type f -name xmrig -perm -u+x | head -1)"
     "https://raw.githubusercontent.com/xmrig/xmrig/v$XMRIG_VERSION/LICENSE" || die "couldn't fetch XMRig's license"
 
 # ---------------------------------------------------------------------------
-say "3/10  Building kawpow-metal @ ${KAWPOW_COMMIT:0:7} (Metal GPU miner)"
+say "3/11  Building kawpow-metal @ ${KAWPOW_COMMIT:0:7} (Metal GPU miner)"
 KP="$BUILD/kawpow-src"
 if [[ ! -d "$KP/.git" ]]; then
   git clone --quiet "$KAWPOW_REPO" "$KP"
@@ -92,7 +97,7 @@ KP_BIN="$(swift build --package-path "$KP" -c release --arch arm64 --show-bin-pa
 [[ -x "$KP_BIN" ]] || die "kawpow-metal build failed"
 
 # ---------------------------------------------------------------------------
-say "4/10  Fetching ethminer-m1 (OpenCL Ethash miner) and verifying its checksum"
+say "4/11  Fetching ethminer-m1 (OpenCL Ethash miner) and verifying its checksum"
 [[ -f "$CACHE/ethminer-m1" ]] || curl -fL --retry 3 -o "$CACHE/ethminer-m1" "$ETHMINER_URL"
 ACTUAL="$(shasum -a 256 "$CACHE/ethminer-m1" | awk '{print $1}')"
 [[ "$ACTUAL" == "$ETHMINER_SHA256" ]] || { rm -f "$CACHE/ethminer-m1"; die "ethminer-m1 checksum mismatch (expected $ETHMINER_SHA256, got $ACTUAL)"; }
@@ -102,7 +107,7 @@ echo "checksum OK: $ACTUAL"
     "https://raw.githubusercontent.com/gyf304/ethminer-m1/$ETHMINER_TAG/LICENSE" || die "couldn't fetch ethminer-m1's license"
 
 # ---------------------------------------------------------------------------
-say "5/10  Building quantus-miner @ ${QUANTUS_COMMIT:0:7} with the pool patch (Quantus GPU miner)"
+say "5/11  Building quantus-miner @ ${QUANTUS_COMMIT:0:7} with the pool patch (Quantus GPU miner)"
 QM="$BUILD/quantus-src"
 if [[ ! -d "$QM/.git" ]]; then
   git clone --quiet "$QUANTUS_REPO" "$QM"
@@ -116,7 +121,7 @@ QM_BIN="$QM/target/release/quantus-miner"
 [[ -x "$QM_BIN" ]] || die "quantus-miner build failed"
 
 # ---------------------------------------------------------------------------
-say "6/10  Building xelis_miner @ ${XELIS_COMMIT:0:7} with the pool patch (XELIS CPU miner)"
+say "6/11  Building xelis_miner @ ${XELIS_COMMIT:0:7} with the pool patch (XELIS CPU miner)"
 XM="$BUILD/xelis-src"
 if [[ ! -d "$XM/.git" ]]; then
   git init --quiet "$XM"
@@ -131,7 +136,7 @@ XM_BIN="$XM/target/release/xelis_miner"
 [[ -x "$XM_BIN" ]] || die "xelis_miner build failed"
 
 # ---------------------------------------------------------------------------
-say "7/10  Building ccminer (Verus) @ ${VERUS_COMMIT:0:7} with the macOS patch (Verus CPU miner)"
+say "7/11  Building ccminer (Verus) @ ${VERUS_COMMIT:0:7} with the macOS patch (Verus CPU miner)"
 VM="$BUILD/verus-src"
 if [[ ! -d "$VM/.git" ]]; then
   git init --quiet "$VM"
@@ -161,7 +166,41 @@ VM_BIN="$VO/ccminer"
 "$VM_BIN" --version >/dev/null || die "the ccminer (Verus) build doesn't start"
 
 # ---------------------------------------------------------------------------
-say "8/10  Fetching ErgoMetal (Metal Ergo miner, notarized release) and verifying its checksum"
+say "8/11  Building the Walled Garden Hasher engine @ ${VH22_COMMIT:0:7} with MacDualMiner's front end (second Verus CPU miner)"
+WG="$BUILD/vh22-src"
+if [[ ! -d "$WG/.git" ]]; then
+  git init --quiet "$WG"
+  git -C "$WG" remote add origin "$VH22_REPO"
+fi
+git -C "$WG" fetch --quiet --depth 1 origin "$VH22_COMMIT"
+git -C "$WG" checkout --quiet --force FETCH_HEAD
+git -C "$WG" clean -fdqx
+cp "$ROOT/scripts/verus-vh22-headless.cpp" "$WG/tools/headless.cpp"
+WO="$BUILD/vh22-obj"
+rm -rf "$WO"; mkdir -p "$WO"
+# The flags and engine settings of the project's Makefile (the configuration its release ships), with
+# -mcpu=apple-m1 in place of -mcpu=native so the result runs on every Apple Silicon Mac.
+WFLAGS=(-O3 -mcpu=apple-m1 -mmacosx-version-min=13.0 -std=c++17 -Wall -Wextra -Wno-unused-parameter
+        -fno-stack-protector -fomit-frame-pointer
+        -DVH22_STATIC_DISPATCH=1 -DM5_WIDE_COUNTS=1 -DVH22_CASE5_SLOTS=4 -DVH22_CASE6_SPLIT=1
+        -DVH22_CASE5_SPLIT=1 -DVH22_FINAL_PAIRS=1 -DVH22_OVERLAY=2
+        -I"$WG/include" -I"$WG/ref" -I"$WG/net")
+pids=()
+for f in src/verushash.cpp src/clhash_wave.cpp ref/ref.cpp net/stratum.cpp tools/selftest.cpp tools/headless.cpp; do
+  clang++ "${WFLAGS[@]}" -c "$WG/$f" -o "$WO/$(basename "$f" .cpp).o" & pids+=($!)
+done
+for p in "${pids[@]}"; do wait "$p" || die "the Walled Garden Hasher engine didn't compile – see the error above"; done
+clang++ -mmacosx-version-min=13.0 -o "$WO/vh22-selftest" "$WO/selftest.o" "$WO/verushash.o" "$WO/clhash_wave.o" "$WO/ref.o" -lpthread
+clang++ -mmacosx-version-min=13.0 -o "$WO/vh22-headless" "$WO/headless.o" "$WO/stratum.o" "$WO/verushash.o" "$WO/clhash_wave.o" -lpthread
+WG_BIN="$WO/vh22-headless"
+[[ -x "$WG_BIN" ]] || die "vh22-headless build failed"
+# The project's own self-test: the engine as built here against its reference implementation (VerusHash 2.2 and 2.3).
+"$WO/vh22-selftest" > "$WO/selftest.log" 2>&1 || { tail -20 "$WO/selftest.log"; die "the Walled Garden Hasher engine failed its self-test"; }
+tail -1 "$WO/selftest.log"
+"$WG_BIN" --version >/dev/null || die "the vh22-headless build doesn't start"
+
+# ---------------------------------------------------------------------------
+say "9/11  Fetching ErgoMetal (Metal Ergo miner, notarized release) and verifying its checksum"
 EM_ZIP="$CACHE/ergometal-$ERGOMETAL_SHA256.zip"
 if [[ ! -f "$EM_ZIP" ]]; then
   curl -fL --retry 3 -o "$EM_ZIP.part" "$ERGOMETAL_URL"
@@ -184,12 +223,12 @@ EM_BIN="$BUILD/ergometal/ergometal"
 echo "checksum OK: $ACTUAL"
 
 # ---------------------------------------------------------------------------
-say "9/10  Assembling $APP"
+say "10/11  Assembling $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/engines/xmrig" "$APP/Contents/Resources/engines/kawpow" \
          "$APP/Contents/Resources/engines/ethminer" "$APP/Contents/Resources/engines/quantus" \
          "$APP/Contents/Resources/engines/xelis" "$APP/Contents/Resources/engines/ergometal" \
-         "$APP/Contents/Resources/engines/verus" \
+         "$APP/Contents/Resources/engines/verus" "$APP/Contents/Resources/engines/vh22" \
          "$APP/Contents/Resources/licenses"
 cp "$APP_BIN" "$APP/Contents/MacOS/MacDualMiner"
 sed "s/__VERSION__/$VERSION/g" "$ROOT/Resources/Info.plist" > "$APP/Contents/Info.plist"
@@ -210,11 +249,13 @@ cp "$CACHE/ethminer-m1" "$APP/Contents/Resources/engines/ethminer/ethminer-m1"
 cp "$QM_BIN" "$APP/Contents/Resources/engines/quantus/quantus-miner"
 cp "$XM_BIN" "$APP/Contents/Resources/engines/xelis/xelis_miner"
 cp "$VM_BIN" "$APP/Contents/Resources/engines/verus/ccminer"
+cp "$WG_BIN" "$APP/Contents/Resources/engines/vh22/vh22-headless"
 # Keeps the author's Developer ID signature and notarization (not re-signed below).
 ditto "$EM_BIN" "$APP/Contents/Resources/engines/ergometal/ergometal"
 chmod +x "$APP/Contents/Resources/engines/xmrig/xmrig" "$APP/Contents/Resources/engines/kawpow/kawpow-metal" \
          "$APP/Contents/Resources/engines/ethminer/ethminer-m1" "$APP/Contents/Resources/engines/quantus/quantus-miner" \
-         "$APP/Contents/Resources/engines/xelis/xelis_miner" "$APP/Contents/Resources/engines/verus/ccminer"
+         "$APP/Contents/Resources/engines/xelis/xelis_miner" "$APP/Contents/Resources/engines/verus/ccminer" \
+         "$APP/Contents/Resources/engines/vh22/vh22-headless"
 
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/licenses/MacDualMiner-LICENSE.txt"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/licenses/"
@@ -225,11 +266,12 @@ cp "$QM/LICENSE" "$APP/Contents/Resources/licenses/quantus-miner-LICENSE.txt"
 cp "$XM/LICENSE" "$APP/Contents/Resources/licenses/xelis_miner-LICENSE.txt"
 cp "$VM/LICENSE.txt" "$APP/Contents/Resources/licenses/ccminer-verus-LICENSE.txt"
 cp "$ROOT/scripts/licenses/ccminer-verus-components.txt" "$APP/Contents/Resources/licenses/ccminer-verus-components.txt"
+cp "$WG/LICENSE" "$APP/Contents/Resources/licenses/walled-garden-hasher-LICENSE.txt"
 cp "$CACHE/ergometal-LICENSE-$ERGOMETAL_COMMIT" "$APP/Contents/Resources/licenses/ErgoMetal-LICENSE.txt"
 # Every bundled engine ships with its license; stop rather than package without one.
 for f in MacDualMiner-LICENSE.txt THIRD_PARTY_NOTICES.md XMRig-LICENSE.txt kawpow-metal-LICENSE.txt \
          ethminer-m1-LICENSE.txt quantus-miner-LICENSE.txt xelis_miner-LICENSE.txt ErgoMetal-LICENSE.txt \
-         ccminer-verus-LICENSE.txt ccminer-verus-components.txt; do
+         ccminer-verus-LICENSE.txt ccminer-verus-components.txt walled-garden-hasher-LICENSE.txt; do
   [[ -s "$APP/Contents/Resources/licenses/$f" ]] || die "missing license file: $f"
 done
 
@@ -241,7 +283,7 @@ done
 ENT="$ROOT/scripts/entitlements"
 ENGINES=("$APP/Contents/Resources/engines/kawpow/kawpow-metal" "$APP/Contents/Resources/engines/ethminer/ethminer-m1"
          "$APP/Contents/Resources/engines/quantus/quantus-miner" "$APP/Contents/Resources/engines/xelis/xelis_miner"
-         "$APP/Contents/Resources/engines/verus/ccminer")
+         "$APP/Contents/Resources/engines/verus/ccminer" "$APP/Contents/Resources/engines/vh22/vh22-headless")
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
   SIGN=(codesign --force --timestamp --options runtime --sign "$SIGN_IDENTITY")
   "${SIGN[@]}" --entitlements "$ENT/miner-jit.entitlements" "$APP/Contents/Resources/engines/xmrig/xmrig"
@@ -255,7 +297,7 @@ fi
 codesign --verify --deep --strict "$APP"
 
 # ---------------------------------------------------------------------------
-say "10/10  Packaging"
+say "11/11  Packaging"
 ZIP="$BUILD/MacDualMiner-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
