@@ -339,6 +339,8 @@ final class HardwareTests: XCTestCase {
         XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M2 Pro", engine: .xmrig)?.hashrate, 4_436)
         XCTAssertNil(ReferenceHashrates.lookup(chip: "Apple M2", engine: .xmrig))
         XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M2 Max", engine: .ethminer)?.hashrate, 19_870_000)
+        XCTAssertEqual(ReferenceHashrates.lookup(chip: "Apple M5 Max", engine: .verus)?.hashrate, 49_190_000)
+        XCTAssertNil(ReferenceHashrates.lookup(chip: "Apple M4 Max", engine: .verus))
     }
 }
 
