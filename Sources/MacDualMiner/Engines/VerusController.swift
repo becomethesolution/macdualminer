@@ -23,9 +23,15 @@ final class VerusController: MiningEngine {
     private(set) var rejectedShares = 0
     private(set) var phase = "Idle"
     private(set) var meter = HashrateMeter()
-    /// Latest rate per miner thread; the total is only recorded once every thread has reported.
+    /// Latest rate per miner thread; their sum is only recorded once every thread has reported.
     private var threadRates: [Int: Double] = [:]
     var expectedThreads = 1   // set by start(); settable so tests can check the per-thread sum
+    /// When the first per-thread rate line arrived. ccminer limits how often a thread prints its rate, and one
+    /// thread's line can stay away for minutes (seen on an M5 Max: T5 for two minutes). The total on ccminer's
+    /// own share lines counts every thread that has finished its first pass, so once this long has passed
+    /// without all the per-thread lines, that total is used instead of waiting.
+    private var firstRateAt: Date?
+    static let threadLineGrace: TimeInterval = 20
 
     init() {
         process.onLine = { [weak self] line in self?.parse(line) }
@@ -65,14 +71,16 @@ final class VerusController: MiningEngine {
         activeSignature = nil
         acceptedShares = 0; rejectedShares = 0
         threadRates = [:]
+        firstRateAt = nil
         meter.reset()
         phase = "Idle"
     }
 
-    func parse(_ line: String) {
+    func parse(_ line: String, now: Date = Date()) {
         if let m = HashUnit.firstMatch(#"(?:CPU T(\d+): Verus Hashing\.|GPU #(\d+):) .*, ([0-9.]+) ([kMGT]?)H/s"#, in: line) {
             let thread = Int(m[1]) ?? Int(m[2]) ?? 0
             guard let hs = HashUnit.value(m[3], unit: m[4]) else { return }
+            if firstRateAt == nil { firstRateAt = now }
             threadRates[thread] = hs
             if threadRates.count >= expectedThreads {
                 meter.record(threadRates.values.reduce(0, +))
@@ -80,10 +88,16 @@ final class VerusController: MiningEngine {
             if phase != "Mining" { phase = "Mining" }
             return
         }
-        if let m = HashUnit.firstMatch(#"\baccepted: (\d+)/(\d+)"#, in: line) {
+        if let m = HashUnit.firstMatch(#"\baccepted: (\d+)/(\d+)(?: \([^)]*\), ([0-9.]+) ([kMGT]?)H/s)?"#, in: line) {
             let accepted = Int(m[1]) ?? acceptedShares
             acceptedShares = accepted
             rejectedShares = max(0, (Int(m[2]) ?? accepted) - accepted)
+            // Some thread's own line is still missing after the grace period: use ccminer's total (see firstRateAt).
+            if threadRates.count < expectedThreads, let first = firstRateAt,
+               now.timeIntervalSince(first) >= Self.threadLineGrace,
+               let total = HashUnit.value(m[3], unit: m[4]), total > 0 {
+                meter.record(total)
+            }
             if phase != "Mining" { phase = "Mining" }
             return
         }

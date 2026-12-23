@@ -716,6 +716,30 @@ final class VerusTests: XCTestCase {
         XCTAssertEqual(v.displayHashrate ?? 0, 2_550_250, accuracy: 1)
     }
 
+    @MainActor func testVerusUsesCcminersTotalWhenAThreadStaysSilent() {
+        let v = VerusController()
+        v.expectedThreads = 3
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        v.parse("[2026-12-23 00:42:19] CPU T0: Verus Hashing. (null), 3.00 MH/s", now: start)
+        v.parse("[2026-12-23 00:42:21] CPU T2: Verus Hashing. (null), 3.10 MH/s", now: start.addingTimeInterval(2))
+        // Early on, ccminer's total still misses threads that haven't finished their first pass: not used.
+        v.parse("[2026-12-23 00:42:24] accepted: 2/2 (diff 3767636.008), 6.10 MH/s (yes!)", now: start.addingTimeInterval(5))
+        XCTAssertNil(v.displayHashrate)
+        XCTAssertEqual(v.acceptedShares, 2)
+        // 20 seconds on, T1 still hasn't printed its own line; ccminer's total counts it.
+        v.parse("[2026-12-23 00:42:41] accepted: 5/6 (diff 471951.740), 9.05 MH/s (yes!)", now: start.addingTimeInterval(22))
+        XCTAssertEqual(v.displayHashrate ?? 0, 9_050_000, accuracy: 1)
+        XCTAssertEqual(v.rejectedShares, 1)
+        // Once every thread has printed a line, the per-thread sum is used again.
+        v.parse("[2026-12-23 00:44:14] CPU T1: Verus Hashing. (null), 2.96 MH/s", now: start.addingTimeInterval(115))
+        XCTAssertEqual(v.displayHashrate ?? 0, 9_060_000, accuracy: 1)
+        v.parse("[2026-12-23 00:44:16] accepted: 9/10 (diff 831155.627), 8.00 MH/s (yes!)", now: start.addingTimeInterval(117))
+        XCTAssertEqual(v.displayHashrate ?? 0, 9_060_000, accuracy: 1)
+        // A share line without a rate still counts the shares.
+        v.parse("accepted: 10/11", now: start.addingTimeInterval(120))
+        XCTAssertEqual(v.acceptedShares, 10)
+    }
+
     func testVh22OptionAndArguments() throws {
         XCTAssertEqual(EngineKind.vh22.devices, [.cpu])
         XCTAssertEqual(EngineKind.vh22.devFeePercent, 0)
