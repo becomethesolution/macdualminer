@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="Resources/AppIcon.png" width="160" height="160" alt="MacDualMiner app icon: a chip split into an orange CPU half and a blue GPU half, with a gold coin">
+</p>
+
 # MacDualMiner – macOS Crypto Miner for Apple Silicon
 
 MacDualMiner is a free, open-source **macOS crypto miner** for Apple Silicon Macs (M1, M2, M3, M4 and M5). It's a lightweight native app that mines on **both halves of an Apple Silicon chip at once**, with a **NiceHash-like style and interface**: one big Start button, live profitability, per-device controls and automatic switching to the most profitable coin. It runs on any M1–M5 Mac with macOS 15 or later and is tuned for the **M5 Max**. It bundles seven open-source mining engines (plus optional UselethMiner) and **automatically picks the most profitable coin for each part of the chip**.
